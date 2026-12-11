@@ -4,6 +4,7 @@ const requestRepository = require('../repositories/requestRepository');
 const buildingRepository = require('../repositories/buildingRepository');
 const { toRequest, toActivity, toNotification, pageInfo } = require('../utils/mappers');
 const { notifyUser } = require('./notifier');
+const photos = require('../utils/photo');
 
 const ADMIN_TRANSITIONS = {
   open: ['in_progress'],
@@ -91,6 +92,34 @@ async function editRequest(user, id, changes) {
   return toRequest(await requestRepository.findById(id));
 }
 
+async function setPhoto(user, id, data) {
+  const saved = photos.save(data);
+  let oldFile = null;
+  try {
+    await withTransaction(async (conn) => {
+      const current = await requestRepository.findByIdForUpdate(conn, id);
+      if (!current || current.resident_id !== user.id) throw AppError.notFound('Request');
+      if (current.status !== 'open') {
+        throw AppError.conflict('REQUEST_NOT_OPEN', 'Photos can only be added to Open requests.');
+      }
+      oldFile = current.photo_file;
+      await requestRepository.setPhoto(conn, id, saved);
+      await requestRepository.insertActivity(conn, { requestId: id, actorId: user.id, action: 'edited', newValue: 'photo' });
+    });
+  } catch (err) {
+    photos.remove(saved);
+    throw err;
+  }
+  photos.remove(oldFile);
+  return toRequest(await requestRepository.findById(id));
+}
+
+async function getPhotoPath(user, id) {
+  const row = await getVisibleRequest(user, id);
+  if (!row.photo_file) throw AppError.notFound('Photo');
+  return photos.pathOf(row.photo_file);
+}
+
 async function cancelRequest(user, id) {
   await withTransaction(async (conn) => {
     const current = await requestRepository.findByIdForUpdate(conn, id);
@@ -175,6 +204,6 @@ async function getActivity(id) {
 
 module.exports = {
   ADMIN_TRANSITIONS,
-  createRequest, listRequests, getRequest, editRequest, cancelRequest,
+  createRequest, listRequests, getRequest, editRequest, setPhoto, getPhotoPath, cancelRequest,
   updateStatus, assignTechnician, getActivity,
 };

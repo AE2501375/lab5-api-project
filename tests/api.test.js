@@ -407,6 +407,38 @@ test('idle timeout: an expired session is rejected and logged', async () => {
   assert.equal(res.body.error.code, 'SESSION_EXPIRED');
 });
 
+test('photo attachment: owner uploads PNG, admin can view it, bad files and other residents are refused', async () => {
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 1)]);
+  const made = await call('POST', '/api/requests', { cookie: state.sara, body: { category: 'plumbing', description: 'Leaking pipe under the sink, see photo.' } });
+  assert.equal(made.status, 201);
+  assert.equal(made.body.hasPhoto, false);
+  const url = `/api/requests/${made.body.id}/photo`;
+
+  assert.equal((await call('GET', url, { cookie: state.sara })).status, 404);
+  const fake = await call('PUT', url, { cookie: state.sara, body: { data: Buffer.from('not an image at all').toString('base64') } });
+  assert.equal(fake.status, 400);
+  const huge = await call('PUT', url, { cookie: state.sara, body: { data: Buffer.alloc(2 * 1024 * 1024 + 1, 0xff).toString('base64') } });
+  assert.equal(huge.status, 400);
+
+  assert.equal((await call('PUT', url, { cookie: state.admin, body: { data: png.toString('base64') } })).status, 403);
+  assert.equal((await call('PUT', url, { cookie: state.omar, body: { data: png.toString('base64') } })).status, 404);
+
+  const ok = await call('PUT', url, { cookie: state.sara, body: { data: png.toString('base64') } });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.hasPhoto, true);
+
+  for (const cookie of [state.sara, state.admin]) {
+    const res = await fetch(base + url, { headers: { Cookie: cookie } });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('content-type'), 'image/png');
+    assert.deepEqual(Buffer.from(await res.arrayBuffer()), png);
+  }
+  assert.equal((await call('GET', url, { cookie: state.omar })).status, 404);
+  assert.equal((await call('GET', url)).status, 401);
+
+  await call('POST', `/api/requests/${made.body.id}/cancel`, { cookie: state.sara });
+});
+
 test('profile: edit own name, change password logs out other devices', async () => {
   const phone = await login(SARA);
   const laptop = await login(SARA);

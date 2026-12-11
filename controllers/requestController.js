@@ -17,6 +17,16 @@ async function edit(req, res) {
   res.json(await requestService.editRequest(req.user, req.valid.params.id, req.valid.body));
 }
 
+async function uploadPhoto(req, res) {
+  res.json(await requestService.setPhoto(req.user, req.valid.params.id, req.body && req.body.data));
+}
+
+async function getPhoto(req, res) {
+  const file = await requestService.getPhotoPath(req.user, req.valid.params.id);
+  res.set('Cache-Control', 'private, no-store');
+  res.sendFile(file);
+}
+
 async function cancel(req, res) {
   res.json(await requestService.cancelRequest(req.user, req.valid.params.id));
 }
@@ -33,4 +43,4 @@ async function activity(req, res) {
   res.json(await requestService.getActivity(req.valid.params.id));
 }
 
-module.exports = { create, list, getOne, edit, cancel, updateStatus, assignTechnician, activity };
+module.exports = { create, list, getOne, edit, uploadPhoto, getPhoto, cancel, updateStatus, assignTechnician, activity };

@@ -30,6 +30,8 @@ router.post('/requests', ...resident, validate(schemas.createRequest), requests.
 router.get('/requests', ...anyUser, validate(schemas.listRequests, 'query'), requests.list);
 router.get('/requests/:id', ...anyUser, id, requests.getOne);
 router.patch('/requests/:id', ...resident, id, validate(schemas.editRequest), requests.edit);
+router.put('/requests/:id/photo', ...resident, id, requests.uploadPhoto);
+router.get('/requests/:id/photo', ...anyUser, id, requests.getPhoto);
 router.post('/requests/:id/cancel', ...resident, id, requests.cancel);
 router.patch('/requests/:id/status', ...adminOnly, id, validate(schemas.updateStatus), requests.updateStatus);
 router.put('/requests/:id/technician', ...adminOnly, id, validate(schemas.assignTechnician), requests.assignTechnician);

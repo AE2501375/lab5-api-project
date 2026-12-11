@@ -53,6 +53,7 @@ function toRequest(row) {
     description: row.description,
     priority: row.priority,
     status: row.status,
+    hasPhoto: Boolean(row.photo_file),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
     closedAt: iso(row.closed_at),

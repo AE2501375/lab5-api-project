@@ -2,7 +2,7 @@ const { db } = require('../config/db');
 
 const REQUEST_SELECT = `
   SELECT r.id, r.unit_id, r.resident_id, r.technician_id, r.category, r.description,
-         r.priority, r.status, r.created_at, r.updated_at, r.closed_at,
+         r.priority, r.status, r.photo_file, r.created_at, r.updated_at, r.closed_at,
          un.unit_number,
          res.full_name AS resident_name, res.deleted_at AS resident_deleted_at,
          t.full_name AS technician_name, t.specialty AS technician_specialty
@@ -57,6 +57,10 @@ async function updateDetails(conn, id, { category, description, priority }) {
     'UPDATE requests SET category = ?, description = ?, priority = ? WHERE id = ?',
     [category, description, priority, id],
   );
+}
+
+async function setPhoto(conn, id, file) {
+  await conn.query('UPDATE requests SET photo_file = ? WHERE id = ?', [file, id]);
 }
 
 async function updateStatus(conn, id, status) {
@@ -137,7 +141,7 @@ async function markAllNotificationsRead(userId) {
 }
 
 module.exports = {
-  insertRequest, findById, findByIdForUpdate, list, updateDetails, updateStatus, setTechnician,
+  insertRequest, findById, findByIdForUpdate, list, updateDetails, setPhoto, updateStatus, setTechnician,
   insertActivity, listActivity,
   insertNotification, listNotifications, markNotificationRead, markAllNotificationsRead,
 };
