@@ -1,7 +1,7 @@
 -- =====================================================================
 -- FixMyUnit database schema (MySQL 8.0.29 or later, InnoDB, utf8mb4)
 -- Milestone 4: Milestone 3 schema + auth_events (security log) +
--- sessions (server-side session store) + encrypted technician phone.
+-- sessions (login sessions) + encrypted technician phone.
 -- Run with:  npm run db:setup   (or paste into MySQL Workbench)
 -- =====================================================================
 
@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS units (
   UNIQUE KEY uq_units_active_number (active_unit_number)
 ) ENGINE=InnoDB;
 
--- users: residents and the admin. Only an Argon2id hash of the password is stored.
+-- users: residents and the admin. Only a bcrypt hash of the password is stored.
 CREATE TABLE IF NOT EXISTS users (
   id            INT UNSIGNED NOT NULL AUTO_INCREMENT,
   role          ENUM('resident','admin') NOT NULL DEFAULT 'resident',
@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS users (
   KEY idx_users_unit (unit_id),
   CONSTRAINT fk_users_unit       FOREIGN KEY (unit_id)    REFERENCES units (id) ON DELETE RESTRICT,
   CONSTRAINT fk_users_deleted_by FOREIGN KEY (deleted_by) REFERENCES users (id) ON DELETE RESTRICT,
-  CONSTRAINT chk_users_hash      CHECK (password_hash LIKE '$argon2id$%'),
+  CONSTRAINT chk_users_hash      CHECK (password_hash LIKE '$2b$%'),
   CONSTRAINT chk_users_admin_unit CHECK (role = 'resident' OR unit_id IS NULL)
 ) ENGINE=InnoDB;
 
@@ -142,14 +142,17 @@ CREATE TABLE IF NOT EXISTS auth_events (
   CONSTRAINT fk_auth_events_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
--- sessions: server-side session store used by express-mysql-session.
--- The browser cookie only holds the signed session_id.
+-- sessions: one row per login. The cookie token must match a row here,
+-- so deleting the row logs that browser out. Times are in milliseconds.
 CREATE TABLE IF NOT EXISTS sessions (
-  session_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
-  expires    INT UNSIGNED NOT NULL,
-  data       MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
-  PRIMARY KEY (session_id),
-  KEY idx_sessions_expires (expires)
+  id         CHAR(64)        NOT NULL,
+  user_id    INT UNSIGNED    NOT NULL,
+  created_at BIGINT UNSIGNED NOT NULL,
+  expires_at BIGINT UNSIGNED NOT NULL,
+  PRIMARY KEY (id),
+  KEY idx_sessions_user (user_id),
+  KEY idx_sessions_expires (expires_at),
+  CONSTRAINT fk_sessions_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 -- Append-only enforcement: the activity log and the security log can only be inserted into.

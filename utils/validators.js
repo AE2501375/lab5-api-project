@@ -22,14 +22,15 @@ const COMMON_PASSWORDS = new Set([
 
 /**
  * Password policy (NIST SP 800-63B style): length matters more than symbols.
- * 12-128 characters, at least one letter and one digit, not a common password,
+ * 12-72 characters, at least one letter and one digit, not a common password,
  * must not contain the user's email name.
  * @returns {string|null} error message or null when acceptable
  */
 function validatePasswordStrength(password, email = '') {
   if (typeof password !== 'string' || password.length === 0) return 'Password is required.';
   if (password.length < 12) return 'Password must be at least 12 characters.';
-  if (password.length > 128) return 'Password must be at most 128 characters.';
+  // bcrypt only reads the first 72 bytes, so longer passwords are refused.
+  if (Buffer.byteLength(password) > 72) return 'Password must be at most 72 characters.';
   if (!/\p{L}/u.test(password) || !/\d/.test(password)) return 'Password must contain at least one letter and one number.';
   if (COMMON_PASSWORDS.has(password.toLowerCase())) return 'This password is too common.';
   const local = String(email).split('@')[0].toLowerCase();

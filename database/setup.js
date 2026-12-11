@@ -5,7 +5,7 @@
  *   npm run db:reset   -> DROP all FixMyUnit tables first (development only!)
  *
  * The admin account is created here because there is no public admin sign-up.
- * Its password comes from ADMIN_PASSWORD in .env and is stored only as an Argon2id hash.
+ * Its password comes from ADMIN_PASSWORD in .env and is stored only as a bcrypt hash.
  */
 const fs = require('fs');
 const path = require('path');
@@ -30,6 +30,7 @@ async function main() {
     user: config.db.user,
     password: config.db.password,
     ssl: config.db.ssl ? { rejectUnauthorized: true } : undefined,
+    allowPublicKeyRetrieval: config.db.allowPublicKeyRetrieval,
     multipleStatements: true,
     timezone: 'Z',
   };

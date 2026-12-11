@@ -10,6 +10,8 @@ const { hashPassword, verifyPassword, needsRehash, getDummyHash } = require('../
 const { validatePasswordStrength } = require('../utils/validators');
 const { toUserProfile } = require('../utils/mappers');
 const { logAuthEvent } = require('./authLogger');
+const sessionService = require('./sessionService');
+const notifier = require('./notifier');
 
 // Same message for unknown email, wrong password and deleted account, so an
 // attacker cannot learn which emails are registered (account enumeration).
@@ -37,9 +39,7 @@ async function signup(req, { fullName, email, password }) {
   return toUserProfile(await userRepository.findActiveById(id));
 }
 
-/**
- * Verifies credentials, then starts a fresh server-side session.
- */
+// Checks the password, then starts a new session. Returns the profile and the token.
 async function login(req, { email, password }) {
   // 1. Temporary lockout after repeated failures for this account (brute-force / credential stuffing).
   const failures = await authEventRepository.countRecentFailures(email, config.security.lockoutMinutes);
@@ -49,7 +49,7 @@ async function login(req, { email, password }) {
       `Too many failed attempts. Try again in ${config.security.lockoutMinutes} minutes.`);
   }
 
-  // 2. Look up the account. Always run one Argon2 verify so timing is the same either way.
+  // 2. Look up the account. One bcrypt check always runs, so timing is the same either way.
   const user = await userRepository.findByEmailForLogin(email);
   const hash = user ? user.password_hash : await getDummyHash();
   const passwordOk = await verifyPassword(hash, password);
@@ -60,41 +60,38 @@ async function login(req, { email, password }) {
     throw INVALID_CREDENTIALS;
   }
 
-  // 3. Upgrade old hashes transparently if the Argon2 parameters were raised.
+  // 3. Upgrade the stored hash if the bcrypt cost has been raised since.
   if (needsRehash(user.password_hash)) {
     await userRepository.updatePasswordHash(user.id, await hashPassword(password));
   }
 
-  // 4. New session id on login (prevents session fixation). Only ids/role/timestamps are stored.
-  await regenerateSession(req);
-  req.session.userId = user.id;
-  req.session.role = user.role;
-  req.session.createdAt = Date.now();
-  await saveSession(req);
+  // 4. A brand new session id on every login prevents session fixation.
+  const token = await sessionService.start(user.id);
 
   await userRepository.touchLastLogin(user.id);
   await logAuthEvent(req, { eventType: 'login_success', userId: user.id, email });
-  return toUserProfile(await userRepository.findActiveById(user.id));
+  return { token, profile: toUserProfile(await userRepository.findActiveById(user.id)) };
 }
 
-/** Deletes the server-side session; the controller clears the cookie. */
+// Deletes the session on the server, so the old token stops working.
 async function logout(req) {
   await logAuthEvent(req, { eventType: 'logout', userId: req.user.id, email: req.user.email });
-  await destroySession(req);
+  await sessionService.end(req.sessionId);
+  notifier.disconnectSession(req.user.id, req.sessionId);
 }
 
-// --- promise wrappers around express-session's callback API ---
-function regenerateSession(req) {
-  return new Promise((resolve, reject) => req.session.regenerate((err) => (err ? reject(err) : resolve())));
-}
-function saveSession(req) {
-  return new Promise((resolve, reject) => req.session.save((err) => (err ? reject(err) : resolve())));
-}
-function destroySession(req) {
-  return new Promise((resolve, reject) => {
-    if (!req.session) return resolve();
-    req.session.destroy((err) => (err ? reject(err) : resolve()));
-  });
+// Changing the password logs out every other device.
+async function changePassword(req, { currentPassword, newPassword }) {
+  const user = await userRepository.findByEmailForLogin(req.user.email);
+  if (!(await verifyPassword(user.password_hash, currentPassword))) {
+    throw AppError.badRequest('Some fields are invalid.', [{ field: 'currentPassword', message: 'Current password is wrong.' }]);
+  }
+  const weak = validatePasswordStrength(newPassword, req.user.email);
+  if (weak) throw AppError.badRequest('Some fields are invalid.', [{ field: 'newPassword', message: weak }]);
+
+  await userRepository.updatePasswordHash(user.id, await hashPassword(newPassword));
+  await sessionService.endAllForUser(user.id, req.sessionId);
+  notifier.disconnectUser(user.id, req.sessionId);
 }
 
-module.exports = { signup, login, logout, destroySession };
+module.exports = { signup, login, logout, changePassword };

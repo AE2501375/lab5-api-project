@@ -7,7 +7,7 @@
 CREATE USER IF NOT EXISTS 'fixmyunit_app'@'localhost' IDENTIFIED BY 'change-me-to-a-long-random-password';
 
 GRANT SELECT, INSERT, UPDATE ON fixmyunit.* TO 'fixmyunit_app'@'localhost';
--- DELETE is only needed on the session store (logout, expired sessions)
+-- DELETE is only needed on the login sessions (logout, expired sessions)
 GRANT DELETE ON fixmyunit.sessions TO 'fixmyunit_app'@'localhost';
 
 FLUSH PRIVILEGES;

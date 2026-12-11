@@ -1,7 +1,7 @@
 /**
  * Request-level security middleware: rate limiters and a CSRF guard.
  */
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const config = require('../config/env');
 const AppError = require('../utils/AppError');
 const { logAuthEvent } = require('../services/authLogger');

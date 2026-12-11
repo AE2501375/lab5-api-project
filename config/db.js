@@ -16,6 +16,7 @@ const pool = mysql.createPool({
   password: config.db.password,
   database: config.db.database,
   ssl: config.db.ssl ? { rejectUnauthorized: true } : undefined,
+  allowPublicKeyRetrieval: config.db.allowPublicKeyRetrieval,
   waitForConnections: true,
   connectionLimit: 10,
   timezone: 'Z',
