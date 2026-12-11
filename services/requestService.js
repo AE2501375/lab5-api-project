@@ -1,15 +1,4 @@
-/**
- * Maintenance request business logic.
- *
- * Use case 1 - Create maintenance request (resident): createRequest()
- * Use case 2 - Update request status (admin):        updateStatus()
- * plus the supporting operations (list, view, edit, cancel, assign technician,
- * activity log).
- *
- * The status rules live here, in one place, so every endpoint enforces the same
- * workflow. Each change writes its activity row in the same SQL transaction, so
- * the request and its history can never disagree.
- */
+// Maintenance request business logic.
 const { withTransaction } = require('../config/db');
 const AppError = require('../utils/AppError');
 const requestRepository = require('../repositories/requestRepository');
@@ -17,7 +6,6 @@ const buildingRepository = require('../repositories/buildingRepository');
 const { toRequest, toActivity, toNotification, pageInfo } = require('../utils/mappers');
 const { notifyUser } = require('./notifier');
 
-/** Allowed admin transitions. done and cancelled are final. */
 const ADMIN_TRANSITIONS = {
   open: ['in_progress'],
   in_progress: ['done'],
@@ -27,10 +15,6 @@ const ADMIN_TRANSITIONS = {
 
 const STATUS_LABEL = { open: 'Open', in_progress: 'In Progress', done: 'Done', cancelled: 'Cancelled' };
 
-/**
- * Loads a request the user may see. Residents get 404 (not 403) for other
- * residents' requests so they cannot discover which ids exist.
- */
 async function getVisibleRequest(user, id) {
   const row = await requestRepository.findById(id);
   if (!row || (user.role === 'resident' && row.resident_id !== user.id)) {
@@ -42,11 +26,6 @@ async function getVisibleRequest(user, id) {
 // ---------------------------------------------------------------------------
 // USE CASE 1: Create maintenance request
 // ---------------------------------------------------------------------------
-/**
- * Resident and unit come from the session, never from the request body.
- * @param {{id:number, unitId:number|null}} user
- * @param {{category:string, description:string, priority?:string}} input
- */
 async function createRequest(user, input) {
   // Extension: resident has no unit yet -> cannot report a problem.
   if (!user.unitId) {
@@ -91,7 +70,6 @@ async function getRequest(user, id) {
   return toRequest(await getVisibleRequest(user, id));
 }
 
-/** Owner edits category / description / priority while the request is still Open. */
 async function editRequest(user, id, changes) {
   if (Object.keys(changes).length === 0) {
     throw AppError.badRequest('Send at least one of category, description or priority.');
@@ -117,7 +95,6 @@ async function editRequest(user, id, changes) {
   return toRequest(await requestRepository.findById(id));
 }
 
-/** Owner cancels an Open request (Open -> Cancelled is the only resident transition). */
 async function cancelRequest(user, id) {
   await withTransaction(async (conn) => {
     const current = await requestRepository.findByIdForUpdate(conn, id);
@@ -136,12 +113,6 @@ async function cancelRequest(user, id) {
 // ---------------------------------------------------------------------------
 // USE CASE 2: Update request status (admin)
 // ---------------------------------------------------------------------------
-/**
- * One transaction saves: the new status, a status_changed activity row, an
- * optional note_added row and a notification for the resident. If any insert
- * fails everything is rolled back. Only after COMMIT is the real-time event
- * pushed; an offline resident still finds the unread row at next login.
- */
 async function updateStatus(admin, id, { status, note }) {
   const result = await withTransaction(async (conn) => {
     const current = await requestRepository.findByIdForUpdate(conn, id); // row lock
@@ -176,7 +147,6 @@ async function updateStatus(admin, id, { status, note }) {
   return { id: updated.id, status: updated.status, updatedAt: toRequest(updated).updatedAt };
 }
 
-/** Admin assigns, changes or removes (null) the technician of an Open / In Progress request. */
 async function assignTechnician(admin, id, technicianId) {
   await withTransaction(async (conn) => {
     const current = await requestRepository.findByIdForUpdate(conn, id);

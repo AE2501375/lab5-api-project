@@ -1,7 +1,4 @@
-/**
- * All /api routes. Each route lists its middleware chain in order:
- *   rate limit -> requireAuth (401) -> requireRole (403) -> validate (400) -> controller
- */
+// All /api routes. Each route lists its middleware in order: limiter, login check, role check, validation, controller.
 const express = require('express');
 const validate = require('../middlewares/validate');
 const { requireAuth, requireRole } = require('../middlewares/auth');

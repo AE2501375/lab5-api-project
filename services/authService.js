@@ -1,25 +1,18 @@
-/**
- * Authentication business logic: sign-up, login (with lockout) and logout.
- * Controllers stay thin; all security decisions are made here.
- */
+// Authentication business logic: sign-up, login (with lockout) and logout.
 const config = require('../config/env');
 const AppError = require('../utils/AppError');
 const userRepository = require('../repositories/userRepository');
 const authEventRepository = require('../repositories/authEventRepository');
-const { hashPassword, verifyPassword, needsRehash, getDummyHash } = require('../utils/password');
+const { hashPassword, verifyPassword } = require('../utils/password');
 const { validatePasswordStrength } = require('../utils/validators');
 const { toUserProfile } = require('../utils/mappers');
 const { logAuthEvent } = require('./authLogger');
 const sessionService = require('./sessionService');
 const notifier = require('./notifier');
 
-// Same message for unknown email, wrong password and deleted account, so an
-// attacker cannot learn which emails are registered (account enumeration).
+// One message for every kind of failure, so nobody can find out which emails are registered.
 const INVALID_CREDENTIALS = new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
 
-/**
- * UC: Resident sign-up. Role is always 'resident' (set by the server, never the client).
- */
 async function signup(req, { fullName, email, password }) {
   const weak = validatePasswordStrength(password, email);
   if (weak) throw AppError.badRequest('Some fields are invalid.', [{ field: 'password', message: weak }]);
@@ -41,33 +34,22 @@ async function signup(req, { fullName, email, password }) {
 
 // Checks the password, then starts a new session. Returns the profile and the token.
 async function login(req, { email, password }) {
-  // 1. Temporary lockout after repeated failures for this account (brute-force / credential stuffing).
+  // Too many recent failures: refuse, even if the password is right.
   const failures = await authEventRepository.countRecentFailures(email, config.security.lockoutMinutes);
   if (failures >= config.security.lockoutFailures) {
     await logAuthEvent(req, { eventType: 'login_locked', email, reason: `${failures}_recent_failures` });
-    throw new AppError(429, 'ACCOUNT_LOCKED',
-      `Too many failed attempts. Try again in ${config.security.lockoutMinutes} minutes.`);
+    throw new AppError(429, 'ACCOUNT_LOCKED', `Too many failed attempts. Try again in ${config.security.lockoutMinutes} minutes.`);
   }
 
-  // 2. Look up the account. One bcrypt check always runs, so timing is the same either way.
   const user = await userRepository.findByEmailForLogin(email);
-  const hash = user ? user.password_hash : await getDummyHash();
-  const passwordOk = await verifyPassword(hash, password);
-
-  if (!user || !passwordOk || user.deleted_at) {
+  const passwordOk = user && !user.deleted_at && (await verifyPassword(user.password_hash, password));
+  if (!passwordOk) {
     const reason = !user ? 'unknown_email' : user.deleted_at ? 'account_deleted' : 'wrong_password';
     await logAuthEvent(req, { eventType: 'login_failure', userId: user ? user.id : null, email, reason });
     throw INVALID_CREDENTIALS;
   }
 
-  // 3. Upgrade the stored hash if the bcrypt cost has been raised since.
-  if (needsRehash(user.password_hash)) {
-    await userRepository.updatePasswordHash(user.id, await hashPassword(password));
-  }
-
-  // 4. A brand new session id on every login prevents session fixation.
-  const token = await sessionService.start(user.id);
-
+  const token = await sessionService.start(user.id); // new session id on every login
   await userRepository.touchLastLogin(user.id);
   await logAuthEvent(req, { eventType: 'login_success', userId: user.id, email });
   return { token, profile: toUserProfile(await userRepository.findActiveById(user.id)) };

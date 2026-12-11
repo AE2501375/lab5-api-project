@@ -1,8 +1,4 @@
-/**
- * Convert database rows (snake_case) into the camelCase JSON contract.
- * Mappers are the only place that decides which columns leave the server,
- * so password_hash and other internal columns can never leak into a response.
- */
+// Convert database rows (snake_case) into the camelCase JSON contract.
 const { decrypt } = require('./crypto');
 
 const iso = (d) => (d ? new Date(d).toISOString() : null);

@@ -1,8 +1,4 @@
-/**
- * Last middleware: converts every error into the standard JSON envelope.
- * Unexpected errors return a generic 500 message - stack traces, SQL and
- * library messages are logged on the server but never sent to the client.
- */
+// Last middleware: converts every error into the standard JSON envelope.
 const AppError = require('../utils/AppError');
 
 function notFound(req, res, next) {

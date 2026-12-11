@@ -1,12 +1,4 @@
-/**
- * Creates the database and tables, then seeds the admin account and demo data.
- *
- *   npm run db:setup   -> create anything missing, seed if empty (safe to re-run)
- *   npm run db:reset   -> DROP all FixMyUnit tables first (development only!)
- *
- * The admin account is created here because there is no public admin sign-up.
- * Its password comes from ADMIN_PASSWORD in .env and is stored only as a bcrypt hash.
- */
+// Creates the database and tables, then seeds the admin account and demo data.
 const fs = require('fs');
 const path = require('path');
 const mysql = require('mysql2/promise');

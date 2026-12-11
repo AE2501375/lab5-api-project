@@ -1,9 +1,4 @@
-/**
- * End-to-end API tests (node:test). Needs a MySQL server configured in .env.
- * WARNING: resets the database named in DB_NAME. Run against a test database only.
- *
- *   npm test
- */
+// End-to-end API tests (node:test). Needs a MySQL server configured in .env.
 process.env.NODE_ENV = 'test';
 process.env.LOGIN_MAX_PER_MINUTE = '30';
 
@@ -27,7 +22,6 @@ const SARA = { fullName: 'Sara Ali', email: 'sara.ali@example.com', password: 'c
 const OMAR = { fullName: 'Omar Nabil', email: 'omar.nabil@example.com', password: 'blue window garden 77' };
 const state = {};
 
-/** Minimal HTTP client that keeps the session cookie like a browser would. */
 async function call(method, url, { body, cookie, headers = {} } = {}) {
   const res = await fetch(base + url, {
     method,
@@ -250,7 +244,6 @@ test('UC-2: disallowed transition open -> done is rejected (409) and nothing cha
   assert.equal(row.status, 'open');
 });
 
-/** Opens a WebSocket with Node's built-in client. Resolves to the open socket, or rejects if refused. */
 function openSocket(cookie) {
   const url = base.replace('http', 'ws') + '/ws';
   const ws = new WebSocket(url, { headers: cookie ? { Cookie: cookie } : {} });

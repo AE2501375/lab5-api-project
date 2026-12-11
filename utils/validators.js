@@ -1,14 +1,4 @@
-/**
- * Server-side input validation.
- *
- * The client is never trusted: every body / query / route parameter is checked
- * against a whitelist schema. Only fields declared in the schema are copied to
- * the validated object, so server-controlled fields (role, status, residentId,
- * unitId ...) sent by a client are silently ignored (prevents mass assignment).
- *
- * Validation is a second layer only - SQL injection is prevented by the
- * parameterised queries in the repositories.
- */
+// Input validation: every field is checked against a whitelist schema, unknown fields are ignored.
 
 const EMAIL_RE = /^[^\s@<>()[\],;:"]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
 const NAME_RE = /^[\p{L}][\p{L}\p{M} .'-]*$/u;
@@ -20,12 +10,6 @@ const COMMON_PASSWORDS = new Set([
   'administrator', 'letmein12345', 'welcome12345', 'fixmyunit123', 'changeme1234',
 ]);
 
-/**
- * Password policy (NIST SP 800-63B style): length matters more than symbols.
- * 12-72 characters, at least one letter and one digit, not a common password,
- * must not contain the user's email name.
- * @returns {string|null} error message or null when acceptable
- */
 function validatePasswordStrength(password, email = '') {
   if (typeof password !== 'string' || password.length === 0) return 'Password is required.';
   if (password.length < 12) return 'Password must be at least 12 characters.';
@@ -38,12 +22,6 @@ function validatePasswordStrength(password, email = '') {
   return null;
 }
 
-/**
- * Validates `input` against `schema`.
- * Supported rule keys: type ('string'|'email'|'password'|'int'|'boolean'),
- * required, nullable, min, max, enum, pattern, patternMessage, lowercase.
- * @returns {{ value: object, errors: Array<{field:string,message:string}> }}
- */
 function validateSchema(schema, input) {
   const errors = [];
   const value = {};

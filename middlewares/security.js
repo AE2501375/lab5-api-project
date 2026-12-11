@@ -1,6 +1,4 @@
-/**
- * Request-level security middleware: rate limiters and a CSRF guard.
- */
+// Request-level security middleware: rate limiters and a CSRF guard.
 const { rateLimit } = require('express-rate-limit');
 const config = require('../config/env');
 const AppError = require('../utils/AppError');
@@ -19,24 +17,14 @@ function limiter({ windowMs, limit, name }) {
   });
 }
 
-/** 5 login attempts per IP per minute (brute-force protection, as in Lab 9.2). */
 const loginLimiter = limiter({ windowMs: config.security.loginWindowMs, limit: config.security.loginMaxPerIp, name: 'login_ip_limit' });
 
-/** 10 sign-ups per IP per hour (stops scripted mass account creation). */
 const signupLimiter = limiter({ windowMs: 60 * 60 * 1000, limit: 10, name: 'signup_ip_limit' });
 
-/** General API limit: 300 requests per IP per 15 minutes. */
 const apiLimiter = limiter({ windowMs: 15 * 60 * 1000, limit: 300, name: 'api_ip_limit' });
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-/**
- * CSRF defence in depth (on top of SameSite=Lax):
- * 1. State-changing requests with a body must be JSON. HTML forms cannot send
- *    application/json cross-site without a CORS preflight, which our CORS
- *    whitelist rejects.
- * 2. If the browser sends an Origin header it must be one of our allowed origins.
- */
 function csrfGuard(req, res, next) {
   if (SAFE_METHODS.has(req.method)) return next();
 

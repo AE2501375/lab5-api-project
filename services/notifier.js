@@ -65,9 +65,4 @@ function disconnectUser(userId, keepSessionId) {
   }
 }
 
-function closeAll() {
-  for (const set of connections.values()) for (const { socket } of set) socket.destroy();
-  connections.clear();
-}
-
-module.exports = { attach, notifyUser, disconnectSession, disconnectUser, closeAll };
+module.exports = { attach, notifyUser, disconnectSession, disconnectUser };

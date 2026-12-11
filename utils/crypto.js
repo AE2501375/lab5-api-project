@@ -1,20 +1,10 @@
-/**
- * Field-level encryption for personal data at rest (AES-256-GCM).
- *
- * GCM is authenticated encryption: a tampered ciphertext fails to decrypt
- * instead of returning garbage. A new random 12-byte IV is used for every value.
- * Stored format:  v1:<iv base64>:<auth tag base64>:<ciphertext base64>
- *
- * The 32-byte key lives only in the environment (DATA_ENCRYPTION_KEY), never in
- * the database, so a leaked database dump does not reveal the encrypted fields.
- */
+// Field-level encryption for personal data at rest (AES-256-GCM).
 const crypto = require('crypto');
 const config = require('../config/env');
 
 const ALGORITHM = 'aes-256-gcm';
 const VERSION = 'v1';
 
-/** @param {string|null|undefined} plaintext */
 function encrypt(plaintext) {
   if (plaintext === null || plaintext === undefined || plaintext === '') return null;
   const iv = crypto.randomBytes(12);
@@ -24,7 +14,6 @@ function encrypt(plaintext) {
   return [VERSION, iv.toString('base64'), tag.toString('base64'), ciphertext.toString('base64')].join(':');
 }
 
-/** @param {string|null} payload */
 function decrypt(payload) {
   if (!payload) return null;
   const [version, ivB64, tagB64, dataB64] = payload.split(':');

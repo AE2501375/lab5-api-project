@@ -1,10 +1,4 @@
-/**
- * Central configuration.
- *
- * Every setting is read from environment variables (.env in development) so
- * that no secret is ever committed to Git. The app refuses to start when a
- * security-critical value is missing or too weak (fail closed).
- */
+// Central configuration.
 const fs = require('fs');
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true });

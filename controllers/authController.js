@@ -1,7 +1,4 @@
-/**
- * HTTP layer for /api/auth and /api/users/me.
- * Controllers only translate HTTP <-> service calls; no business rules here.
- */
+// HTTP layer for /api/auth and /api/users/me.
 const authService = require('../services/authService');
 const userRepository = require('../repositories/userRepository');
 const { setLoginCookie, clearLoginCookie } = require('../utils/cookie');

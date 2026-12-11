@@ -1,7 +1,4 @@
-/**
- * Whitelist validation schemas for every endpoint that accepts input.
- * Field names follow the camelCase JSON contract from Milestone 3.
- */
+// Whitelist validation schemas for every endpoint that accepts input.
 const { NAME_RE, CATEGORIES, PRIORITIES, STATUSES } = require('../utils/validators');
 
 const NAME = { type: 'string', min: 2, max: 100, pattern: NAME_RE, patternMessage: 'Use letters, spaces, apostrophes, dots or hyphens only.' };

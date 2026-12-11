@@ -1,14 +1,5 @@
-/**
- * An expected, client-facing error. The error handler turns it into the
- * standard envelope: { "error": { "code", "message", "details" } }.
- */
+// An expected error that is safe to show the client, with an HTTP status and a code.
 class AppError extends Error {
-  /**
-   * @param {number} status   HTTP status code
-   * @param {string} code     machine-readable code, e.g. VALIDATION_ERROR
-   * @param {string} message  safe, human-readable message
-   * @param {Array<{field:string,message:string}>} [details]
-   */
   constructor(status, code, message, details = []) {
     super(message);
     this.status = status;

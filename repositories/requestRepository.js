@@ -1,7 +1,4 @@
-/**
- * Repository for `requests`, `request_activity` and `notifications`.
- * Functions that take `conn` run inside the caller's transaction.
- */
+// Repository for `requests`, `request_activity` and `notifications`.
 const { db } = require('../config/db');
 
 const REQUEST_SELECT = `
@@ -30,7 +27,6 @@ async function findById(id, conn = db) {
   return rows[0] || null;
 }
 
-/** Locks the row until the transaction ends (prevents two admins racing on one request). */
 async function findByIdForUpdate(conn, id) {
   const [rows] = await conn.query(
     'SELECT id, resident_id, technician_id, category, description, priority, status FROM requests WHERE id = ? FOR UPDATE',
@@ -39,9 +35,6 @@ async function findByIdForUpdate(conn, id) {
   return rows[0] || null;
 }
 
-/**
- * @param {{residentId?:number,status?:string,category?:string,priority?:string,unitId?:number,technicianId?:number}} f
- */
 async function list(f, limit, offset) {
   const where = [];
   const params = [];
@@ -68,7 +61,6 @@ async function updateDetails(conn, id, { category, description, priority }) {
   );
 }
 
-/** Sets closed_at for final statuses so the chk_requests_closed constraint holds. */
 async function updateStatus(conn, id, status) {
   const closing = status === 'done' || status === 'cancelled';
   await conn.query(
@@ -129,7 +121,6 @@ async function listNotifications(userId, { unread }, limit, offset) {
   return { rows, total: Number(total), unreadCount: Number(unreadCount) };
 }
 
-/** Only marks the notification if it belongs to `userId` (ownership check in SQL). */
 async function markNotificationRead(id, userId) {
   const [result] = await db.query(
     `UPDATE notifications SET is_read = 1, read_at = COALESCE(read_at, CURRENT_TIMESTAMP)

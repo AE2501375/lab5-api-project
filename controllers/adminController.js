@@ -1,7 +1,4 @@
-/**
- * HTTP layer for admin-only building management and the security log:
- * /api/units, /api/residents, /api/technicians, /api/admin/auth-events
- */
+// Admin-only building management (units, residents, technicians) and the security log.
 const AppError = require('../utils/AppError');
 const userRepository = require('../repositories/userRepository');
 const buildingRepository = require('../repositories/buildingRepository');
@@ -53,7 +50,6 @@ async function listResidents(req, res) {
   res.json({ items: rows.map(toResident), pagination: pageInfo(page, pageSize, total) });
 }
 
-/** PUT /api/residents/:id/unit  { "unitId": 7 } or { "unitId": null } */
 async function assignUnit(req, res) {
   const { id } = req.valid.params;
   const { unitId } = req.valid.body;

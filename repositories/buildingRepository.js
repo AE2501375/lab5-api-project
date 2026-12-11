@@ -1,6 +1,4 @@
-/**
- * Repository for `units` and `technicians` (building data managed by the admin).
- */
+// Repository for `units` and `technicians` (building data managed by the admin).
 const { db } = require('../config/db');
 
 // ---------- units ----------
@@ -64,7 +62,6 @@ async function findTechnician(id, conn = db) {
   return rows[0] || null;
 }
 
-/** @param {{fullName:string, phoneEncrypted:string|null, specialty:string|null}} t */
 async function createTechnician(t) {
   const [result] = await db.query(
     'INSERT INTO technicians (full_name, phone_encrypted, specialty) VALUES (?, ?, ?)',
