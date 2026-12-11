@@ -24,7 +24,7 @@ the WebSocket becomes `wss://`.
 Tests (**reset the database in `DB_NAME`**, so point it at a test database):
 
 ```bash
-npm test                      # 35 end-to-end tests: auth, JWT revocation, UC-1, UC-2, WebSocket, admin, security
+npm test                      # 36 end-to-end tests: auth, JWT revocation, UC-1, UC-2, WebSocket, admin, security
 ```
 
 Postman: import `postman/FixMyUnit.postman_collection.json`, set `adminPassword`, run top to bottom
