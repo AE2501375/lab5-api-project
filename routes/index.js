@@ -11,6 +11,7 @@ const auth = require('../controllers/authController');
 const requests = require('../controllers/requestController');
 const notifications = require('../controllers/notificationController');
 const admin = require('../controllers/adminController');
+const preferences = require('../controllers/preferenceController');
 
 const router = express.Router();
 const id = validate(schemas.idParam, 'params');
@@ -25,6 +26,12 @@ router.post('/auth/logout', requireAuth, auth.logout);
 
 // ---------- Profile ----------
 router.get('/users/me', requireAuth, auth.me);
+router.patch('/users/me', requireAuth, validate(schemas.updateProfile), auth.updateMe);
+router.post('/users/me/password', requireAuth, loginLimiter, validate(schemas.changePassword), auth.changePassword);
+
+// ---------- Preferences cookie (public) ----------
+router.get('/preferences', preferences.get);
+router.put('/preferences', validate(schemas.preferences), preferences.update);
 
 // ---------- Maintenance requests (UC-1, UC-2) ----------
 router.post('/requests', ...resident, validate(schemas.createRequest), requests.create);
@@ -44,10 +51,15 @@ router.patch('/notifications/:id/read', ...resident, id, notifications.markRead)
 // ---------- Building management (admin) ----------
 router.get('/units', ...adminOnly, admin.listUnits);
 router.post('/units', ...adminOnly, validate(schemas.createUnit), admin.createUnit);
+router.patch('/units/:id', ...adminOnly, id, validate(schemas.updateUnit), admin.updateUnit);
+router.delete('/units/:id', ...adminOnly, id, admin.deleteUnit);
 router.get('/residents', ...adminOnly, validate(schemas.listResidents, 'query'), admin.listResidents);
 router.put('/residents/:id/unit', ...adminOnly, id, validate(schemas.assignUnit), admin.assignUnit);
+router.patch('/residents/:id', ...adminOnly, id, validate(schemas.updateResident), admin.updateResident);
+router.delete('/residents/:id', ...adminOnly, id, admin.deleteResident);
 router.get('/technicians', ...adminOnly, admin.listTechnicians);
 router.post('/technicians', ...adminOnly, validate(schemas.createTechnician), admin.createTechnician);
+router.patch('/technicians/:id', ...adminOnly, id, validate(schemas.updateTechnician), admin.updateTechnician);
 
 // ---------- Security log (admin) ----------
 router.get('/admin/auth-events', ...adminOnly, validate(schemas.listAuthEvents, 'query'), admin.listAuthEvents);

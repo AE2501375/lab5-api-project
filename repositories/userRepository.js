@@ -89,7 +89,17 @@ async function setUnit(id, unitId) {
   await db.query('UPDATE users SET unit_id = ? WHERE id = ?', [unitId, id]);
 }
 
+async function updateName(id, fullName) {
+  await db.query('UPDATE users SET full_name = ? WHERE id = ?', [fullName, id]);
+}
+
+async function softDelete(id, deletedBy) {
+  await db.query('UPDATE users SET deleted_at = CURRENT_TIMESTAMP, deleted_by = ? WHERE id = ?', [deletedBy, id]);
+}
+
 module.exports = {
+  updateName,
+  softDelete,
   findByEmailForLogin,
   findActiveById,
   createResident,

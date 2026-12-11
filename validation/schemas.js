@@ -4,6 +4,11 @@
  */
 const { NAME_RE, CATEGORIES, PRIORITIES, STATUSES } = require('../utils/validators');
 
+const NAME = { type: 'string', min: 2, max: 100, pattern: NAME_RE, patternMessage: 'Use letters, spaces, apostrophes, dots or hyphens only.' };
+const UNIT_NUMBER = { type: 'string', min: 1, max: 20, pattern: /^[A-Za-z0-9-]+$/, patternMessage: 'Use letters, digits and hyphens only, e.g. B-204.' };
+const FLOOR = { type: 'int', min: -5, max: 200, nullable: true };
+const PHONE = { type: 'string', min: 6, max: 30, pattern: /^\+?[0-9 ()-]{6,30}$/, patternMessage: 'Must be a phone number, e.g. +20 100 123 4567.' };
+
 const idParam = { id: { type: 'int', required: true, min: 1 } };
 
 const pagination = {
@@ -60,9 +65,32 @@ module.exports = {
     unread: { type: 'boolean' },
   },
 
+  updateProfile: {
+    fullName: { ...NAME, required: true },
+  },
+
+  changePassword: {
+    currentPassword: { type: 'password', required: true },
+    newPassword: { type: 'password', required: true },
+  },
+
+  preferences: {
+    theme: { type: 'string', enum: ['light', 'dark'] },
+    statusFilter: { type: 'string', enum: ['all', ...STATUSES] },
+  },
+
   createUnit: {
-    unitNumber: { type: 'string', required: true, min: 1, max: 20, pattern: /^[A-Za-z0-9-]+$/, patternMessage: 'Use letters, digits and hyphens only, e.g. B-204.' },
-    floor: { type: 'int', min: -5, max: 200, nullable: true },
+    unitNumber: { ...UNIT_NUMBER, required: true },
+    floor: FLOOR,
+  },
+
+  updateUnit: {
+    unitNumber: UNIT_NUMBER,
+    floor: FLOOR,
+  },
+
+  updateResident: {
+    fullName: { ...NAME, required: true },
   },
 
   listResidents: {
@@ -77,9 +105,16 @@ module.exports = {
   },
 
   createTechnician: {
-    fullName: { type: 'string', required: true, min: 2, max: 100, pattern: NAME_RE, patternMessage: 'Use letters, spaces, apostrophes, dots or hyphens only.' },
-    phone: { type: 'string', min: 6, max: 30, pattern: /^\+?[0-9 ()-]{6,30}$/, patternMessage: 'Must be a phone number, e.g. +20 100 123 4567.' },
+    fullName: { ...NAME, required: true },
+    phone: PHONE,
     specialty: { type: 'string', enum: CATEGORIES },
+  },
+
+  updateTechnician: {
+    fullName: NAME,
+    phone: { ...PHONE, nullable: true },
+    specialty: { type: 'string', enum: CATEGORIES },
+    isActive: { type: 'boolean' },
   },
 
   listAuthEvents: {
