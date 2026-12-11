@@ -31,7 +31,6 @@ async function signup(req, { fullName, email, password }) {
 }
 
 async function login(req, { email, password }) {
-
   const failures = await authEventRepository.countRecentFailures(email, config.security.lockoutMinutes);
   if (failures >= config.security.lockoutFailures) {
     await logAuthEvent(req, { eventType: 'login_locked', email, reason: `${failures}_recent_failures` });
