@@ -20,6 +20,7 @@ app.use(cors({
   allowedHeaders: ['Content-Type'],
 }));
 
+app.use('/api/requests/:id/photo', express.json({ limit: '3mb', strict: true }));
 app.use(express.json({ limit: '20kb', strict: true }));
 app.use(cookieParser());
 app.use(csrfGuard);

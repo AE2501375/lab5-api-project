@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS requests (
   description   VARCHAR(2000) NOT NULL,
   priority      ENUM('low','medium','high') NOT NULL DEFAULT 'medium',
   status        ENUM('open','in_progress','done','cancelled') NOT NULL DEFAULT 'open',
+  photo_file    VARCHAR(80) NULL,
   created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   closed_at     TIMESTAMP NULL DEFAULT NULL,

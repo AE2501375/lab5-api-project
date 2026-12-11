@@ -84,6 +84,8 @@ request ─► app.js (security headers, CORS, JSON limit, cookies, CSRF guard, 
 | GET | /api/requests | resident (own) / admin (all, filters) |
 | GET | /api/requests/:id | owner / admin |
 | PATCH | /api/requests/:id | owner, Open only |
+| PUT | /api/requests/:id/photo | owner, Open only; JSON `{"data":"<base64 PNG/JPEG, max 2 MB>"}` |
+| GET | /api/requests/:id/photo | owner / admin |
 | POST | /api/requests/:id/cancel | owner, Open only |
 | PATCH | /api/requests/:id/status | admin (**UC-2**) |
 | PUT | /api/requests/:id/technician | admin |
