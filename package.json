@@ -13,7 +13,9 @@
     "db:setup": "node database/setup.js",
     "db:reset": "node database/setup.js --reset",
     "keys": "node scripts/generate-keys.js",
-    "test": "node --test --test-concurrency=1 tests/api.test.js"
+    "test": "node --test --test-concurrency=1 tests/api.test.js",
+    "backup": "node scripts/backup.js",
+    "audit": "npm audit --omit=dev"
   },
   "license": "ISC",
   "dependencies": {

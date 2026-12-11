@@ -102,6 +102,11 @@ request ─► app.js (security headers, CORS, JSON limit, cookies, CSRF guard, 
 
 WebSocket: `ws://host:5000/ws` (`wss://` with HTTPS). Needs the login cookie; the server sends `{"event":"notification:new","data":{...}}` only to the owner's sockets.
 
+## Backups and audits
+
+- `npm run backup` writes a dated SQL dump of the database to `backups/` (needs `mysqldump`; the folder is git-ignored). Run it daily and copy the file off the machine.
+- `npm run audit` checks the production packages for known vulnerabilities. Run it before every release.
+
 ## Security summary
 
 - **Passwords**: bcrypt (cost 12), random salt per hash, rehash on login if the cost is raised; policy 12-72 characters (bcrypt reads 72 bytes) with a letter and a digit, plus a common-password block list and a check against the email name.
