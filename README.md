@@ -8,42 +8,50 @@ Residents report repairs; the building manager (admin) tracks them through to co
 ```bash
 npm install
 cp .env.example .env          # then edit DB_* and ADMIN_*
-npm run keys                  # paste SESSION_SECRET and DATA_ENCRYPTION_KEY into .env
+npm run keys                  # paste JWT_SECRET and DATA_ENCRYPTION_KEY into .env
 npm run db:setup              # creates the database, tables, triggers, admin + demo data
-npm start                     # http://localhost:5000/api
+npm start                     # http://localhost:5000
 ```
 
+The website lives in the separate `fixmyunit-frontend` repository. Clone it next to this folder
+(`../fixmyunit-frontend`) and the same server shows it at `http://localhost:5000`, so the API,
+the pages and the WebSocket share one origin. Without it, only `/api` and `/ws` are served.
+
 Optional local HTTPS: `sh scripts/generate-cert.sh`, then set `TLS_KEY_PATH=certs/localhost-key.pem`
-and `TLS_CERT_PATH=certs/localhost.pem` in `.env`. With HTTPS on, the cookie gets the `Secure` flag.
+and `TLS_CERT_PATH=certs/localhost.pem` in `.env`. With HTTPS on, cookies get the `Secure` flag and
+the WebSocket becomes `wss://`.
 
 Tests (**reset the database in `DB_NAME`**, so point it at a test database):
 
 ```bash
-npm test                      # 27 end-to-end tests: auth, UC-1, UC-2, security
+npm test                      # 35 end-to-end tests: auth, JWT revocation, UC-1, UC-2, WebSocket, admin, security
 ```
 
-Postman: import `postman/FixMyUnit.postman_collection.json`, set `adminPassword`, run top to bottom.
+Postman: import `postman/FixMyUnit.postman_collection.json`, set `adminPassword`, run top to bottom
+on a fresh database (`npm run db:reset`).
 
 ## Third-party packages
+
+Only packages from the course lab environment are used.
 
 | Package | Used for |
 |---|---|
 | express | HTTP server and routing |
-| express-session | server-side sessions and the `fmu.sid` cookie |
-| express-mysql-session | stores sessions in the MySQL `sessions` table |
 | mysql2 | MySQL driver (parameterised queries, transactions) |
-| argon2 | Argon2id password hashing |
+| bcrypt | password hashing |
+| jsonwebtoken | signs and checks the login token |
+| cookie-parser | reads the login cookie |
 | express-rate-limit | login, sign-up and general rate limits |
-| helmet | security headers (CSP, HSTS, nosniff ...) |
 | cors | allow-list of frontend origins with credentials |
 | dotenv | loads settings and secrets from `.env` |
-| socket.io | WebSocket notifications |
-| socket.io-client (dev) | WebSocket checks in the tests |
+
+Security headers, the WebSocket server (RFC 6455 handshake and frames, `utils/websocket.js`),
+input validation and AES-256-GCM encryption are written by hand with Node's built-in modules.
 
 ## Architecture (layered MVC + repository)
 
 ```
-request ─► app.js (helmet, CORS, JSON limit, CSRF guard, session, rate limit)
+request ─► app.js (security headers, CORS, JSON limit, cookies, CSRF guard, rate limit)
         ─► routes/index.js        middleware chain per route
         ─► middlewares/           requireAuth (401) → requireRole (403) → validate (400)
         ─► controllers/           HTTP in/out only
@@ -54,12 +62,12 @@ request ─► app.js (helmet, CORS, JSON limit, CSRF guard, session, rate limit
 
 | Folder | Purpose |
 |---|---|
-| `config/` | env validation, MySQL pool, session store and cookie flags |
+| `config/` | env validation and MySQL pool |
 | `database/` | `schema.sql`, `setup.js` (create + seed), `least_privilege.sql` |
-| `middlewares/` | `auth.js`, `security.js` (rate limits, CSRF), `validate.js`, `errorHandler.js` |
-| `services/` | `authService`, `requestService` (UC-1, UC-2), `authLogger`, `notifier` |
-| `repositories/` | `userRepository`, `requestRepository`, `buildingRepository`, `authEventRepository` |
-| `utils/` | Argon2id `password.js`, AES-256-GCM `crypto.js`, `validators.js`, `mappers.js`, `AppError.js` |
+| `middlewares/` | `auth.js`, `security.js` (rate limits, CSRF), `securityHeaders.js`, `validate.js`, `errorHandler.js` |
+| `services/` | `authService`, `sessionService`, `requestService` (UC-1, UC-2), `buildingService`, `authLogger`, `notifier` (WebSocket) |
+| `repositories/` | `userRepository`, `sessionRepository`, `requestRepository`, `buildingRepository`, `authEventRepository` |
+| `utils/` | bcrypt `password.js`, `token.js` (JWT), `cookie.js`, `websocket.js`, AES-256-GCM `crypto.js`, `validators.js`, `mappers.js`, `AppError.js` |
 | `validation/schemas.js` | whitelist schema for every endpoint |
 
 ## Endpoints
@@ -69,7 +77,9 @@ request ─► app.js (helmet, CORS, JSON limit, CSRF guard, session, rate limit
 | POST | /api/auth/signup | public (10/h per IP) |
 | POST | /api/auth/login | public (5/min per IP, account lockout) |
 | POST | /api/auth/logout | logged in |
-| GET | /api/users/me | logged in |
+| GET/PATCH | /api/users/me | logged in (view / rename) |
+| POST | /api/users/me/password | logged in (logs out other devices) |
+| GET/PUT | /api/preferences | public (theme, status filter, last visit cookie) |
 | POST | /api/requests | resident (**UC-1**) |
 | GET | /api/requests | resident (own) / admin (all, filters) |
 | GET | /api/requests/:id | owner / admin |
@@ -82,20 +92,24 @@ request ─► app.js (helmet, CORS, JSON limit, CSRF guard, session, rate limit
 | PATCH | /api/notifications/:id/read | resident (own) |
 | POST | /api/notifications/read-all | resident |
 | GET/POST | /api/units | admin |
+| PATCH/DELETE | /api/units/:id | admin (delete is soft; 409 if residents or open requests) |
 | GET | /api/residents | admin |
+| PATCH/DELETE | /api/residents/:id | admin (soft delete, logs the resident out) |
 | PUT | /api/residents/:id/unit | admin |
 | GET/POST | /api/technicians | admin |
+| PATCH | /api/technicians/:id | admin (edit, deactivate) |
 | GET | /api/admin/auth-events | admin (security log) |
 
-WebSocket (Socket.IO, same session cookie): event `notification:new` to room `user:<id>`.
+WebSocket: `ws://host:5000/ws` (`wss://` with HTTPS). Needs the login cookie; the server sends `{"event":"notification:new","data":{...}}` only to the owner's sockets.
 
 ## Security summary
 
-- **Passwords**: Argon2id (19 MiB, t=2, p=1), random salt per hash, rehash on login if parameters change; policy 12–128 chars with a letter and a digit, plus a common-password block list and a check against the email name.
-- **Sessions**: server-side in the MySQL `sessions` table. The `fmu.sid` cookie holds only a signed random id and has `HttpOnly`, `SameSite=Lax`, `Secure` (HTTPS/production), `Path=/`, 30 min idle `Max-Age`, and an 8 h absolute limit. The session id is regenerated on login and the session is destroyed on logout.
+- **Passwords**: bcrypt (cost 12), random salt per hash, rehash on login if the cost is raised; policy 12-72 characters (bcrypt reads 72 bytes) with a letter and a digit, plus a common-password block list and a check against the email name.
+- **Login token**: a JWT (HS256, 30 min) in the `fmu.token` cookie. It holds only a random session id and the user id. Every token must match a row in the `sessions` table, so logout, password change, account deletion or an idle/8 h timeout revoke it at once. The cookie has `HttpOnly`, `SameSite=Lax`, `Secure` (HTTPS/production), `Path=/` and an expiry; a new session id is created on every login.
+- **Preferences cookie**: `fmu.prefs` (HttpOnly, SameSite=Lax, 180 days) stores the theme, last status filter and last visit time. Nothing sensitive.
 - **Authorisation**: the role is re-read from the database on every request. Residents get 404 for other residents' requests. Server-controlled fields (role, status, residentId, unitId) are never taken from the body.
-- **Logging**: append-only `auth_events` table (protected by triggers) records signup, login success/failure (with a reason), lockout, logout, session expiry, access denied and rate limiting, with IP, user agent, route and millisecond UTC timestamp. Passwords are never logged.
-- **Brute force**: login is limited to 5 per IP per minute (429), and an account locks for 15 min after 5 failures. Unknown emails still run Argon2 against a dummy hash, so response time does not reveal which emails exist.
+- **Logging**: append-only `auth_events` table (protected by triggers) records signup, login success/failure (with a reason), lockout, logout, session expiry, access denied and rate limiting, with IP, user agent, route and millisecond UTC timestamp. Passwords and tokens are never logged.
+- **Brute force**: login is limited to 5 per IP per minute (429), and an account locks for 15 min after 5 failures. Unknown emails still run bcrypt against a dummy hash, so response time does not reveal which emails exist.
 - **Data at rest**: technician phone numbers are AES-256-GCM encrypted. The key is held in `.env`, never in the database. `least_privilege.sql` creates a DB account without DROP/ALTER rights.
 - **Input**: whitelist validation on body, query and params; parameterised SQL everywhere; LIKE wildcards are escaped; JSON body limited to 20 kB; Content-Type is enforced.
-- **Transport/headers**: optional HTTPS (TLS 1.2+); Helmet sets CSP, HSTS, nosniff and frame protections; the CORS allow-list is limited to credentials; `Cache-Control: no-store` on API responses; generic 500 responses (no stack traces).
+- **Transport/headers**: optional HTTPS (TLS 1.2+) with HSTS; hand-written Content-Security-Policy, nosniff, frame and referrer headers; WebSocket upgrades check the cookie and the Origin; `Cache-Control: no-store` on API responses; generic 500 responses (no stack traces).
