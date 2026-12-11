@@ -1,14 +1,9 @@
-/**
- * Repository layer: the only code that talks SQL for the `users` table.
- * All queries are parameterised (? placeholders).
- */
 const { db } = require('../config/db');
 
 const PROFILE_COLUMNS = `
   u.id, u.role, u.full_name, u.email, u.unit_id, u.created_at, u.last_login_at,
   un.unit_number, un.floor AS unit_floor`;
 
-/** Includes password_hash and deleted_at - for the login check only. */
 async function findByEmailForLogin(email) {
   const [rows] = await db.query(
     'SELECT id, role, email, password_hash, deleted_at FROM users WHERE email = ? LIMIT 1',
@@ -17,7 +12,6 @@ async function findByEmailForLogin(email) {
   return rows[0] || null;
 }
 
-/** Active (not soft-deleted) user with their unit; never returns the hash. */
 async function findActiveById(id) {
   const [rows] = await db.query(
     `SELECT ${PROFILE_COLUMNS}
@@ -89,7 +83,17 @@ async function setUnit(id, unitId) {
   await db.query('UPDATE users SET unit_id = ? WHERE id = ?', [unitId, id]);
 }
 
+async function updateName(id, fullName) {
+  await db.query('UPDATE users SET full_name = ? WHERE id = ?', [fullName, id]);
+}
+
+async function softDelete(id, deletedBy) {
+  await db.query('UPDATE users SET deleted_at = CURRENT_TIMESTAMP, deleted_by = ? WHERE id = ?', [deletedBy, id]);
+}
+
 module.exports = {
+  updateName,
+  softDelete,
   findByEmailForLogin,
   findActiveById,
   createResident,

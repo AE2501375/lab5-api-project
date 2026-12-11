@@ -1,9 +1,3 @@
-/**
- * End-to-end API tests (node:test). Needs a MySQL server configured in .env.
- * WARNING: resets the database named in DB_NAME. Run against a test database only.
- *
- *   npm test
- */
 process.env.NODE_ENV = 'test';
 process.env.LOGIN_MAX_PER_MINUTE = '30';
 
@@ -11,12 +5,14 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
-const { io: ioClient } = require('socket.io-client');
+const crypto = require('node:crypto');
+const jwt = require('jsonwebtoken');
 
 execFileSync(process.execPath, [path.join(__dirname, '..', 'database', 'setup.js'), '--reset'], { stdio: 'inherit' });
 
 const { db } = require('../config/db');
-const { createServer, attachSockets } = require('../server');
+const { createServer } = require('../server');
+const { acceptKey } = require('../utils/websocket');
 
 let server;
 let base;
@@ -25,7 +21,6 @@ const SARA = { fullName: 'Sara Ali', email: 'sara.ali@example.com', password: 'c
 const OMAR = { fullName: 'Omar Nabil', email: 'omar.nabil@example.com', password: 'blue window garden 77' };
 const state = {};
 
-/** Minimal HTTP client that keeps the session cookie like a browser would. */
 async function call(method, url, { body, cookie, headers = {} } = {}) {
   const res = await fetch(base + url, {
     method,
@@ -44,29 +39,29 @@ async function call(method, url, { body, cookie, headers = {} } = {}) {
 async function login(creds) {
   const res = await call('POST', '/api/auth/login', { body: { email: creds.email, password: creds.password } });
   assert.equal(res.status, 200, JSON.stringify(res.body));
-  const raw = res.setCookies.find((c) => c.startsWith('fmu.sid='));
+  const raw = res.setCookies.find((c) => c.startsWith('fmu.token='));
   return { res, raw, cookie: raw.split(';')[0] };
 }
 
 before(async () => {
   server = createServer();
-  attachSockets(server);
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
 });
 
 after(async () => {
+  server.closeAllConnections();
   await new Promise((r) => server.close(r));
   await db.end();
-  setTimeout(() => process.exit(0), 100).unref(); // session store cleanup timer
 });
 
-// ---------------------------------------------------------------- auth
 test('health check', async () => {
   const res = await call('GET', '/api/health');
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('x-powered-by'), null);
   assert.ok(res.headers.get('content-security-policy'));
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(res.headers.get('x-frame-options'), 'DENY');
 });
 
 test('signup rejects invalid input with field details', async () => {
@@ -87,12 +82,13 @@ test('signup creates a resident, ignores a client-sent role, never returns the h
   assert.equal(res.body.role, 'resident');
   assert.equal(res.body.email, SARA.email);
   assert.equal(res.body.unit, null);
-  assert.ok(!JSON.stringify(res.body).includes('argon2'));
+  assert.ok(!JSON.stringify(res.body).includes('$2b$'));
   assert.equal(res.setCookies.length, 0, 'signup does not start a session');
   state.saraId = res.body.id;
 
   const [[row]] = await db.query('SELECT password_hash FROM users WHERE id = ?', [state.saraId]);
-  assert.match(row.password_hash, /^\$argon2id\$v=19\$m=19456,t=2,p=1\$/);
+  assert.match(row.password_hash, /^\$2b\$12\$/);
+  assert.ok(!row.password_hash.includes(SARA.password));
 
   const omar = await call('POST', '/api/auth/signup', { body: OMAR });
   assert.equal(omar.status, 201);
@@ -120,12 +116,14 @@ test('SQL injection in login is rejected by validation and harmless anyway', asy
   assert.equal(res2.status, 401);
 });
 
-test('login sets an HttpOnly SameSite session cookie and regenerates the id', async () => {
+test('login sets an HttpOnly SameSite JWT cookie and a new session on every login', async () => {
   const first = await login(SARA);
   assert.match(first.raw, /HttpOnly/i);
   assert.match(first.raw, /SameSite=Lax/i);
   assert.match(first.raw, /Path=\//);
   assert.match(first.raw, /Expires=/i);
+  const claims = jwt.decode(first.cookie.split('=')[1]);
+  assert.deepEqual(Object.keys(claims).sort(), ['exp', 'iat', 'id', 'sid'], 'token holds no email, role or password');
   assert.equal(first.res.body.role, 'resident');
   assert.ok(!('passwordHash' in first.res.body));
   const second = await login(SARA);
@@ -137,7 +135,11 @@ test('login sets an HttpOnly SameSite session cookie and regenerates the id', as
 
 test('protected routes need a valid session (401) and the right role (403)', async () => {
   assert.equal((await call('GET', '/api/users/me')).status, 401);
-  assert.equal((await call('GET', '/api/users/me', { cookie: 'fmu.sid=s%3Aforged.signature' })).status, 401);
+  assert.equal((await call('GET', '/api/users/me', { cookie: 'fmu.token=forged.token.value' })).status, 401);
+  const unsigned = jwt.sign({ sid: 'x', id: 1 }, 'a-different-secret-that-is-long-enough-123');
+  assert.equal((await call('GET', '/api/users/me', { cookie: `fmu.token=${unsigned}` })).status, 401);
+  const noneAlg = `${Buffer.from('{"alg":"none"}').toString('base64url')}.${Buffer.from('{"sid":"x","id":1}').toString('base64url')}.`;
+  assert.equal((await call('GET', '/api/users/me', { cookie: `fmu.token=${noneAlg}` })).status, 401);
   const me = await call('GET', '/api/users/me', { cookie: state.sara });
   assert.equal(me.status, 200);
   assert.equal(me.body.email, SARA.email);
@@ -159,7 +161,6 @@ test('CSRF guard: foreign Origin -> 403, non-JSON body -> 415', async () => {
   assert.equal(form.status, 415);
 });
 
-// ---------------------------------------------------------------- UC-1
 test('UC-1 extension: resident without a unit cannot create a request (409)', async () => {
   const res = await call('POST', '/api/requests', {
     cookie: state.sara, body: { category: 'plumbing', description: 'Kitchen sink is leaking.' },
@@ -195,7 +196,7 @@ test('UC-1 main flow: resident creates a request; server sets resident, unit and
     cookie: state.sara,
     body: {
       category: 'plumbing', description: 'Kitchen sink is leaking under the cabinet.', priority: 'high',
-      status: 'done', residentId: state.omarId, unitId: 999, // must be ignored
+      status: 'done', residentId: state.omarId, unitId: 999,
     },
   });
   assert.equal(res.status, 201, JSON.stringify(res.body));
@@ -224,7 +225,6 @@ test('UC-1: admin cannot create a request; other residents cannot see it (404)',
   assert.equal(omarCancel.status, 404);
 });
 
-// ---------------------------------------------------------------- UC-2
 test('UC-2: resident cannot change status (403)', async () => {
   const res = await call('PATCH', `/api/requests/${state.requestId}/status`, {
     cookie: state.sara, body: { status: 'in_progress' },
@@ -240,10 +240,18 @@ test('UC-2: disallowed transition open -> done is rejected (409) and nothing cha
   assert.equal(row.status, 'open');
 });
 
+function openSocket(cookie) {
+  const url = base.replace('http', 'ws') + '/ws';
+  const ws = new WebSocket(url, { headers: cookie ? { Cookie: cookie } : {} });
+  return new Promise((resolve, reject) => {
+    ws.onopen = () => resolve(ws);
+    ws.onerror = () => reject(new Error('refused'));
+  });
+}
+
 test('UC-2 main flow: status + note + notification in one transaction, pushed over WebSocket', async () => {
-  const socket = ioClient(base, { transports: ['websocket'], extraHeaders: { Cookie: state.sara }, forceNew: true });
-  await new Promise((resolve, reject) => { socket.on('connect', resolve); socket.on('connect_error', reject); });
-  const pushed = new Promise((resolve) => socket.on('notification:new', resolve));
+  const socket = await openSocket(state.sara);
+  const pushed = new Promise((resolve) => { socket.onmessage = (m) => resolve(JSON.parse(m.data)); });
 
   const res = await call('PATCH', `/api/requests/${state.requestId}/status`, {
     cookie: state.admin, body: { status: 'in_progress', note: 'Plumber will visit tomorrow morning.' },
@@ -251,10 +259,11 @@ test('UC-2 main flow: status + note + notification in one transaction, pushed ov
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.equal(res.body.status, 'in_progress');
 
-  const event = await pushed;
-  assert.equal(event.requestId, state.requestId);
-  assert.equal(event.statusAfter, 'in_progress');
-  assert.equal(event.note, 'Plumber will visit tomorrow morning.');
+  const message = await pushed;
+  assert.equal(message.event, 'notification:new');
+  assert.equal(message.data.requestId, state.requestId);
+  assert.equal(message.data.statusAfter, 'in_progress');
+  assert.equal(message.data.note, 'Plumber will visit tomorrow morning.');
   socket.close();
 
   const notes = await call('GET', '/api/notifications?unread=true', { cookie: state.sara });
@@ -268,11 +277,29 @@ test('UC-2 main flow: status + note + notification in one transaction, pushed ov
   assert.deepEqual(activity.body.items.map((a) => a.action), ['created', 'status_changed', 'note_added']);
 });
 
-test('UC-2: unauthenticated socket connections are refused', async () => {
-  const socket = ioClient(base, { transports: ['websocket'], forceNew: true, reconnection: false });
-  const err = await new Promise((resolve) => socket.on('connect_error', resolve));
-  assert.equal(err.message, 'unauthorized');
-  socket.close();
+test('WebSocket: only the owner receives a notification; unauthenticated or foreign-origin sockets are refused', async () => {
+  await assert.rejects(openSocket(null), /refused/);
+  await assert.rejects(openSocket('fmu.token=forged.token.value'), /refused/);
+
+  const omarSocket = await openSocket(state.omar);
+  let leaked = false;
+  omarSocket.onmessage = () => { leaked = true; };
+  const created = await call('POST', '/api/requests', { cookie: state.sara, body: { category: 'other', description: 'Hallway light is broken.' } });
+  await call('PATCH', `/api/requests/${created.body.id}/status`, { cookie: state.admin, body: { status: 'in_progress' } });
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(leaked, false, "Omar must not receive Sara's notification");
+  omarSocket.close();
+  state.extraRequestId = created.body.id;
+
+  const key = crypto.randomBytes(16).toString('base64');
+  const res = await fetch(base + '/ws', {
+    headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Key': key, 'Sec-WebSocket-Version': '13', Origin: 'https://evil.example', Cookie: state.sara },
+  }).catch(() => null);
+  assert.ok(!res || res.status !== 101);
+});
+
+test('WebSocket handshake accept value follows RFC 6455', () => {
+  assert.equal(acceptKey('dGhlIHNhbXBsZSBub25jZQ=='), 's3pPLMBiTxaQ9kYGzzhZRbK+xOo=');
 });
 
 test('UC-2: assign technician, finish, then final status cannot change', async () => {
@@ -305,7 +332,6 @@ test('resident edits and cancels an Open request', async () => {
   assert.ok(cancel.body.closedAt);
 });
 
-// ---------------------------------------------------------------- storage & logging
 test('technician phone is encrypted at rest and decrypted for the admin', async () => {
   const res = await call('POST', '/api/technicians', {
     cookie: state.admin, body: { fullName: 'Hany Samir', phone: '+20 109 000 1122', specialty: 'appliances' },
@@ -360,9 +386,124 @@ test('logout destroys the server session; the old cookie stops working', async (
   const fresh = await login(SARA);
   const out = await call('POST', '/api/auth/logout', { cookie: fresh.cookie });
   assert.equal(out.status, 204);
-  assert.ok(out.setCookies.some((c) => c.startsWith('fmu.sid=;')));
+  assert.ok(out.setCookies.some((c) => c.startsWith('fmu.token=;')));
   const after = await call('GET', '/api/users/me', { cookie: fresh.cookie });
   assert.equal(after.status, 401);
+  const [[row]] = await db.query('SELECT COUNT(*) AS n FROM sessions WHERE id = ?', [jwt.decode(fresh.cookie.split('=')[1]).sid]);
+  assert.equal(row.n, 0, 'the session row is deleted, so the still-valid JWT is revoked');
+});
+
+test('a stolen but unexpired token stops working after the server session is deleted', async () => {
+  const fresh = await login(SARA);
+  await db.query('DELETE FROM sessions WHERE id = ?', [jwt.decode(fresh.cookie.split('=')[1]).sid]);
+  assert.equal((await call('GET', '/api/users/me', { cookie: fresh.cookie })).status, 401);
+});
+
+test('idle timeout: an expired session is rejected and logged', async () => {
+  const fresh = await login(SARA);
+  await db.query('UPDATE sessions SET expires_at = ? WHERE id = ?', [Date.now() - 1000, jwt.decode(fresh.cookie.split('=')[1]).sid]);
+  const res = await call('GET', '/api/users/me', { cookie: fresh.cookie });
+  assert.equal(res.status, 401);
+  assert.equal(res.body.error.code, 'SESSION_EXPIRED');
+});
+
+test('profile: edit own name, change password logs out other devices', async () => {
+  const phone = await login(SARA);
+  const laptop = await login(SARA);
+  const rename = await call('PATCH', '/api/users/me', { cookie: laptop.cookie, body: { fullName: 'Sara M. Ali', role: 'admin' } });
+  assert.equal(rename.status, 200);
+  assert.equal(rename.body.fullName, 'Sara M. Ali');
+  assert.equal(rename.body.role, 'resident');
+
+  const wrong = await call('POST', '/api/users/me/password', { cookie: laptop.cookie, body: { currentPassword: 'not my password 1', newPassword: 'a brand new passphrase 99' } });
+  assert.equal(wrong.status, 400);
+  const weak = await call('POST', '/api/users/me/password', { cookie: laptop.cookie, body: { currentPassword: SARA.password, newPassword: 'short' } });
+  assert.equal(weak.status, 400);
+  const ok = await call('POST', '/api/users/me/password', { cookie: laptop.cookie, body: { currentPassword: SARA.password, newPassword: 'a brand new passphrase 99' } });
+  assert.equal(ok.status, 204);
+
+  assert.equal((await call('GET', '/api/users/me', { cookie: phone.cookie })).status, 401, 'other device logged out');
+  assert.equal((await call('GET', '/api/users/me', { cookie: laptop.cookie })).status, 200, 'this device stays in');
+  const relogin = await call('POST', '/api/auth/login', { body: { email: SARA.email, password: 'a brand new passphrase 99' } });
+  assert.equal(relogin.status, 200);
+  SARA.password = 'a brand new passphrase 99';
+  state.sara = (await login(SARA)).cookie;
+});
+
+test('preferences cookie: HttpOnly, SameSite, expiry, validated, no sensitive data', async () => {
+  const res = await call('PUT', '/api/preferences', { body: { theme: 'dark', statusFilter: 'open', evil: 'x' } });
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body, { theme: 'dark', statusFilter: 'open', lastVisitAt: null });
+  const raw = res.setCookies.find((c) => c.startsWith('fmu.prefs='));
+  assert.match(raw, /HttpOnly/i);
+  assert.match(raw, /SameSite=Lax/i);
+  assert.match(raw, /Expires=/i);
+  const read = await call('GET', '/api/preferences', { cookie: raw.split(';')[0] });
+  assert.equal(read.body.theme, 'dark');
+  const bad = await call('PUT', '/api/preferences', { body: { theme: 'neon' } });
+  assert.equal(bad.status, 400);
+  const tampered = await call('GET', '/api/preferences', { cookie: 'fmu.prefs=%7Bnot-json' });
+  assert.equal(tampered.body.theme, 'light');
+});
+
+test('admin edits and deletes units with the safety rules', async () => {
+  const created = await call('POST', '/api/units', { cookie: state.admin, body: { unitNumber: 'Z-900', floor: 9 } });
+  assert.equal(created.status, 201);
+  const edit = await call('PATCH', `/api/units/${created.body.id}`, { cookie: state.admin, body: { floor: 10 } });
+  assert.equal(edit.body.floor, 10);
+  assert.equal(edit.body.unitNumber, 'Z-900');
+  const dup = await call('PATCH', `/api/units/${created.body.id}`, { cookie: state.admin, body: { unitNumber: 'A-101' } });
+  assert.equal(dup.status, 409);
+  assert.equal((await call('PATCH', `/api/units/${created.body.id}`, { cookie: state.sara, body: { floor: 1 } })).status, 403);
+
+  const occupied = await call('DELETE', `/api/units/${state.unitId}`, { cookie: state.admin });
+  assert.equal(occupied.status, 409);
+  assert.equal(occupied.body.error.code, 'UNIT_HAS_RESIDENTS');
+
+  const empty = await call('DELETE', `/api/units/${created.body.id}`, { cookie: state.admin });
+  assert.equal(empty.status, 204);
+  assert.equal((await call('DELETE', `/api/units/${created.body.id}`, { cookie: state.admin })).status, 404);
+  const [[row]] = await db.query('SELECT deleted_at FROM units WHERE id = ?', [created.body.id]);
+  assert.ok(row.deleted_at, 'soft delete: the row is kept');
+
+  const reuse = await call('POST', '/api/units', { cookie: state.admin, body: { unitNumber: 'Z-900' } });
+  assert.equal(reuse.status, 201, 'a deleted unit number can be used again');
+});
+
+test('admin edits a resident; deleting a resident is soft, logs them out and keeps their requests', async () => {
+  const edit = await call('PATCH', `/api/residents/${state.saraId}`, { cookie: state.admin, body: { fullName: 'Sara Ali' } });
+  assert.equal(edit.status, 200);
+
+  const socket = await openSocket(state.sara);
+  const closed = new Promise((resolve) => { socket.onclose = resolve; });
+  const del = await call('DELETE', `/api/residents/${state.saraId}`, { cookie: state.admin });
+  assert.equal(del.status, 204);
+  await closed;
+
+  assert.equal((await call('GET', '/api/users/me', { cookie: state.sara })).status, 401);
+  const login = await call('POST', '/api/auth/login', { body: { email: SARA.email, password: SARA.password } });
+  assert.equal(login.status, 401);
+  const list = await call('GET', '/api/requests', { cookie: state.admin });
+  const sarasRequest = list.body.items.find((r) => r.id === state.requestId);
+  assert.equal(sarasRequest.resident.fullName, 'Former resident');
+  assert.equal((await call('DELETE', `/api/residents/${state.saraId}`, { cookie: state.admin })).status, 404);
+
+  const open = await call('DELETE', `/api/units/${state.unitId}`, { cookie: state.admin });
+  assert.equal(open.status, 409);
+  assert.equal(open.body.error.code, 'UNIT_HAS_OPEN_REQUESTS');
+});
+
+test('admin edits and deactivates a technician; deactivated ones cannot be assigned', async () => {
+  const techs = await call('GET', '/api/technicians', { cookie: state.admin });
+  const tech = techs.body.items.find((t) => t.specialty === 'electricity');
+  const edit = await call('PATCH', `/api/technicians/${tech.id}`, { cookie: state.admin, body: { phone: '+20 100 999 8877', isActive: false } });
+  assert.equal(edit.body.phone, '+20 100 999 8877');
+  assert.equal(edit.body.isActive, false);
+  const [[row]] = await db.query('SELECT phone_encrypted FROM technicians WHERE id = ?', [tech.id]);
+  assert.ok(!row.phone_encrypted.includes('8877'));
+  const assign = await call('PUT', `/api/requests/${state.extraRequestId}/technician`, { cookie: state.admin, body: { technicianId: tech.id } });
+  assert.equal(assign.status, 409);
+  assert.equal(assign.body.error.code, 'TECHNICIAN_INACTIVE');
 });
 
 test('login rate limit per IP -> 429 (run last)', async () => {

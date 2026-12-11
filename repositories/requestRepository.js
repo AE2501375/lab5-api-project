@@ -1,7 +1,3 @@
-/**
- * Repository for `requests`, `request_activity` and `notifications`.
- * Functions that take `conn` run inside the caller's transaction.
- */
 const { db } = require('../config/db');
 
 const REQUEST_SELECT = `
@@ -15,7 +11,6 @@ const REQUEST_SELECT = `
     JOIN users res ON res.id = r.resident_id
     LEFT JOIN technicians t ON t.id = r.technician_id`;
 
-// ---------- requests ----------
 async function insertRequest(conn, { unitId, residentId, category, description, priority }) {
   const [result] = await conn.query(
     `INSERT INTO requests (unit_id, resident_id, category, description, priority)
@@ -30,7 +25,6 @@ async function findById(id, conn = db) {
   return rows[0] || null;
 }
 
-/** Locks the row until the transaction ends (prevents two admins racing on one request). */
 async function findByIdForUpdate(conn, id) {
   const [rows] = await conn.query(
     'SELECT id, resident_id, technician_id, category, description, priority, status FROM requests WHERE id = ? FOR UPDATE',
@@ -39,9 +33,6 @@ async function findByIdForUpdate(conn, id) {
   return rows[0] || null;
 }
 
-/**
- * @param {{residentId?:number,status?:string,category?:string,priority?:string,unitId?:number,technicianId?:number}} f
- */
 async function list(f, limit, offset) {
   const where = [];
   const params = [];
@@ -68,7 +59,6 @@ async function updateDetails(conn, id, { category, description, priority }) {
   );
 }
 
-/** Sets closed_at for final statuses so the chk_requests_closed constraint holds. */
 async function updateStatus(conn, id, status) {
   const closing = status === 'done' || status === 'cancelled';
   await conn.query(
@@ -81,7 +71,6 @@ async function setTechnician(conn, id, technicianId) {
   await conn.query('UPDATE requests SET technician_id = ? WHERE id = ?', [technicianId, id]);
 }
 
-// ---------- request_activity (append-only) ----------
 async function insertActivity(conn, { requestId, actorId, action, oldValue = null, newValue = null, note = null }) {
   await conn.query(
     `INSERT INTO request_activity (request_id, actor_id, action, old_value, new_value, note)
@@ -101,7 +90,6 @@ async function listActivity(requestId) {
   return rows;
 }
 
-// ---------- notifications ----------
 async function insertNotification(conn, { userId, requestId, statusAfter, message, note }) {
   const [result] = await conn.query(
     `INSERT INTO notifications (user_id, request_id, status_after, message, note)
@@ -129,7 +117,6 @@ async function listNotifications(userId, { unread }, limit, offset) {
   return { rows, total: Number(total), unreadCount: Number(unreadCount) };
 }
 
-/** Only marks the notification if it belongs to `userId` (ownership check in SQL). */
 async function markNotificationRead(id, userId) {
   const [result] = await db.query(
     `UPDATE notifications SET is_read = 1, read_at = COALESCE(read_at, CURRENT_TIMESTAMP)

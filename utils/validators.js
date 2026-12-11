@@ -1,18 +1,6 @@
-/**
- * Server-side input validation.
- *
- * The client is never trusted: every body / query / route parameter is checked
- * against a whitelist schema. Only fields declared in the schema are copied to
- * the validated object, so server-controlled fields (role, status, residentId,
- * unitId ...) sent by a client are silently ignored (prevents mass assignment).
- *
- * Validation is a second layer only - SQL injection is prevented by the
- * parameterised queries in the repositories.
- */
-
 const EMAIL_RE = /^[^\s@<>()[\],;:"]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
 const NAME_RE = /^[\p{L}][\p{L}\p{M} .'-]*$/u;
-// Control characters (except tab/newline) are never valid in free text.
+
 const CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
 
 const COMMON_PASSWORDS = new Set([
@@ -20,16 +8,11 @@ const COMMON_PASSWORDS = new Set([
   'administrator', 'letmein12345', 'welcome12345', 'fixmyunit123', 'changeme1234',
 ]);
 
-/**
- * Password policy (NIST SP 800-63B style): length matters more than symbols.
- * 12-128 characters, at least one letter and one digit, not a common password,
- * must not contain the user's email name.
- * @returns {string|null} error message or null when acceptable
- */
 function validatePasswordStrength(password, email = '') {
   if (typeof password !== 'string' || password.length === 0) return 'Password is required.';
   if (password.length < 12) return 'Password must be at least 12 characters.';
-  if (password.length > 128) return 'Password must be at most 128 characters.';
+
+  if (Buffer.byteLength(password) > 72) return 'Password must be at most 72 characters.';
   if (!/\p{L}/u.test(password) || !/\d/.test(password)) return 'Password must contain at least one letter and one number.';
   if (COMMON_PASSWORDS.has(password.toLowerCase())) return 'This password is too common.';
   const local = String(email).split('@')[0].toLowerCase();
@@ -37,12 +20,6 @@ function validatePasswordStrength(password, email = '') {
   return null;
 }
 
-/**
- * Validates `input` against `schema`.
- * Supported rule keys: type ('string'|'email'|'password'|'int'|'boolean'),
- * required, nullable, min, max, enum, pattern, patternMessage, lowercase.
- * @returns {{ value: object, errors: Array<{field:string,message:string}> }}
- */
 function validateSchema(schema, input) {
   const errors = [];
   const value = {};
@@ -82,7 +59,7 @@ function validateSchema(schema, input) {
         break;
       }
       case 'password': {
-        // Passwords are never trimmed or lower-cased.
+
         if (typeof v !== 'string') { errors.push({ field, message: 'Must be text.' }); continue; }
         if (v.length > 128) { errors.push({ field, message: 'Must be at most 128 characters.' }); continue; }
         value[field] = v;

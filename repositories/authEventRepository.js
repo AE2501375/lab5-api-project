@@ -1,6 +1,3 @@
-/**
- * Repository for the append-only `auth_events` security log.
- */
 const { db } = require('../config/db');
 
 async function insert(e) {
@@ -12,22 +9,12 @@ async function insert(e) {
   );
 }
 
-/**
- * Failed logins for one email since its last successful login, within the window.
- * Used for the temporary account lockout.
- */
 async function countRecentFailures(email, minutes) {
   const [[row]] = await db.query(
-    `SELECT COUNT(*) AS failures
-       FROM auth_events f
-      WHERE f.email_attempted = ?
-        AND f.event_type = 'login_failure'
-        AND f.created_at > (UTC_TIMESTAMP(3) - INTERVAL ? MINUTE)
-        AND f.created_at > COALESCE(
-              (SELECT MAX(s.created_at) FROM auth_events s
-                WHERE s.email_attempted = ? AND s.event_type = 'login_success'),
-              '1970-01-01 00:00:01')`,
-    [email, minutes, email],
+    `SELECT COUNT(*) AS failures FROM auth_events
+      WHERE email_attempted = ? AND event_type = 'login_failure'
+        AND created_at > (UTC_TIMESTAMP(3) - INTERVAL ? MINUTE)`,
+    [email, minutes],
   );
   return Number(row.failures);
 }

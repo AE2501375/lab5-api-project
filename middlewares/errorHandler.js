@@ -1,15 +1,9 @@
-/**
- * Last middleware: converts every error into the standard JSON envelope.
- * Unexpected errors return a generic 500 message - stack traces, SQL and
- * library messages are logged on the server but never sent to the client.
- */
 const AppError = require('../utils/AppError');
 
 function notFound(req, res, next) {
   next(new AppError(404, 'NOT_FOUND', 'Endpoint not found.'));
 }
 
-// eslint-disable-next-line no-unused-vars
 function errorHandler(err, req, res, next) {
   let error = err;
 

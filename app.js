@@ -1,14 +1,8 @@
-/**
- * Express application (no network listener - see server.js).
- * Global middleware order matters:
- *   security headers -> CORS -> JSON body (size-limited) -> CSRF guard
- *   -> session -> general rate limit -> /api routes -> 404 -> error handler
- */
 const express = require('express');
-const helmet = require('helmet');
 const cors = require('cors');
+const cookieParser = require('cookie-parser');
 const config = require('./config/env');
-const { sessionMiddleware } = require('./config/session');
+const securityHeaders = require('./middlewares/securityHeaders');
 const { apiLimiter, csrfGuard } = require('./middlewares/security');
 const { notFound, errorHandler } = require('./middlewares/errorHandler');
 const apiRoutes = require('./routes');
@@ -16,12 +10,9 @@ const apiRoutes = require('./routes');
 const app = express();
 
 app.disable('x-powered-by');
-app.set('trust proxy', config.trustProxy); // correct client IP for logs and rate limits behind a proxy
+app.set('trust proxy', config.trustProxy);
+app.use(securityHeaders);
 
-// Security headers: CSP, HSTS, X-Content-Type-Options, frame-ancestors, Referrer-Policy ...
-app.use(helmet());
-
-// Only our own frontend origins may call the API with credentials (cookies).
 app.use(cors({
   origin: config.corsOrigins,
   credentials: true,
@@ -30,10 +21,9 @@ app.use(cors({
 }));
 
 app.use(express.json({ limit: '20kb', strict: true }));
+app.use(cookieParser());
 app.use(csrfGuard);
-app.use(sessionMiddleware);
 
-// API responses contain personal data: never cache them.
 app.use('/api', (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
@@ -41,6 +31,8 @@ app.use('/api', (req, res, next) => {
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 app.use('/api', apiLimiter, apiRoutes);
+
+if (config.frontendDir) app.use(express.static(config.frontendDir, { dotfiles: 'ignore' }));
 
 app.use(notFound);
 app.use(errorHandler);

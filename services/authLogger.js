@@ -1,14 +1,3 @@
-/**
- * Security event logger.
- *
- * Writes one row to the append-only `auth_events` table for every
- * authentication / authorisation event (success or failure) with the client IP,
- * user agent, route and a UTC millisecond timestamp. A JSON line is also
- * written to stdout so events reach the hosting platform's log collector.
- *
- * Passwords, password hashes and session ids are NEVER logged.
- * Logging must never break the request, so database errors are caught here.
- */
 const authEventRepository = require('../repositories/authEventRepository');
 
 const EVENT_TYPES = new Set([
@@ -16,10 +5,6 @@ const EVENT_TYPES = new Set([
   'session_expired', 'access_denied', 'rate_limited',
 ]);
 
-/**
- * @param {import('express').Request} req
- * @param {{ eventType: string, userId?: number|null, email?: string|null, reason?: string|null }} event
- */
 async function logAuthEvent(req, { eventType, userId = null, email = null, reason = null }) {
   if (!EVENT_TYPES.has(eventType)) throw new Error(`Unknown auth event type ${eventType}`);
 

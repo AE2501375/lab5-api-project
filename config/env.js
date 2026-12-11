@@ -1,10 +1,4 @@
-/**
- * Central configuration.
- *
- * Every setting is read from environment variables (.env in development) so
- * that no secret is ever committed to Git. The app refuses to start when a
- * security-critical value is missing or too weak (fail closed).
- */
+const fs = require('fs');
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true });
 
@@ -31,10 +25,13 @@ function int(name, fallback) {
 const nodeEnv = env.NODE_ENV || 'development';
 const tlsEnabled = Boolean(env.TLS_KEY_PATH && env.TLS_CERT_PATH);
 
-const sessionSecret = required('SESSION_SECRET');
-if (sessionSecret.length < 32) {
-  throw new Error('SESSION_SECRET must be at least 32 characters (run: npm run keys).');
+const jwtSecret = required('JWT_SECRET');
+if (jwtSecret.length < 32) {
+  throw new Error('JWT_SECRET must be at least 32 characters (run: npm run keys).');
 }
+
+const frontendPath = path.resolve(__dirname, '..', env.FRONTEND_DIR || '../fixmyunit-frontend');
+const frontendDir = fs.existsSync(path.join(frontendPath, 'index.html')) ? frontendPath : null;
 
 const encryptionKeyHex = required('DATA_ENCRYPTION_KEY');
 if (!/^[0-9a-fA-F]{64}$/.test(encryptionKeyHex)) {
@@ -53,11 +50,9 @@ const config = {
     certPath: env.TLS_CERT_PATH,
   },
 
-  // Number of reverse proxies in front of the app (0 locally). Needed so req.ip
-  // is the real client IP for logging and rate limiting, and cannot be spoofed.
   trustProxy: int('TRUST_PROXY', 0),
 
-  corsOrigins: (env.CORS_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5500')
+  corsOrigins: (env.CORS_ORIGINS || 'http://localhost:5500,http://127.0.0.1:5500')
     .split(',')
     .map((o) => o.trim())
     .filter(Boolean),
@@ -69,13 +64,16 @@ const config = {
     password: env.DB_PASSWORD || '',
     database: env.DB_NAME || 'fixmyunit',
     ssl: bool('DB_SSL', false),
+
+    allowPublicKeyRetrieval: ['localhost', '127.0.0.1'].includes(env.DB_HOST || 'localhost'),
   },
 
+  frontendDir,
+
   session: {
-    secret: sessionSecret,
-    cookieName: 'fmu.sid',
-    // Secure flag: always on when the app serves HTTPS itself or runs in production;
-    // COOKIE_SECURE=true turns it on when HTTPS is terminated by a proxy / load balancer.
+    secret: jwtSecret,
+    cookieName: 'fmu.token',
+
     cookieSecure: tlsEnabled || nodeEnv === 'production' || bool('COOKIE_SECURE', false),
     idleMinutes: int('SESSION_IDLE_MINUTES', 30),
     absoluteHours: int('SESSION_ABSOLUTE_HOURS', 8),
