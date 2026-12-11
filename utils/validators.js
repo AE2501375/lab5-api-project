@@ -59,7 +59,6 @@ function validateSchema(schema, input) {
         break;
       }
       case 'password': {
-
         if (typeof v !== 'string') { errors.push({ field, message: 'Must be text.' }); continue; }
         if (v.length > 128) { errors.push({ field, message: 'Must be at most 128 characters.' }); continue; }
         value[field] = v;

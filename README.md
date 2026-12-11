@@ -1,7 +1,7 @@
-# FixMyUnit – Backend API (Milestone 4)
+# FixMyUnit - Backend API
 
-Node.js + Express 5 + MySQL 8 REST API for FixMyUnit, a building maintenance tracker.
-Residents report repairs; the building manager (admin) tracks them through to completion.
+REST API for FixMyUnit, a building maintenance tracker, built with Node.js, Express 5 and MySQL 8.
+Residents report repairs and the building manager (admin) follows them until they are done.
 
 ## Quick start
 
@@ -21,7 +21,7 @@ Optional local HTTPS: `sh scripts/generate-cert.sh`, then set `TLS_KEY_PATH=cert
 and `TLS_CERT_PATH=certs/localhost.pem` in `.env`. With HTTPS on, cookies get the `Secure` flag and
 the WebSocket becomes `wss://`.
 
-Tests (**reset the database in `DB_NAME`**, so point it at a test database):
+Tests (they reset the database in `DB_NAME`, so point it at a test database):
 
 ```bash
 npm test                      # 36 end-to-end tests: auth, JWT revocation, UC-1, UC-2, WebSocket, admin, security
@@ -48,16 +48,16 @@ Only packages from the course lab environment are used.
 Security headers, the WebSocket server (RFC 6455 handshake and frames, `utils/websocket.js`),
 input validation and AES-256-GCM encryption are written by hand with Node's built-in modules.
 
-## Architecture (layered MVC + repository)
+## Architecture
 
 ```
-request ─► app.js (security headers, CORS, JSON limit, cookies, CSRF guard, rate limit)
-        ─► routes/index.js        middleware chain per route
-        ─► middlewares/           requireAuth (401) → requireRole (403) → validate (400)
-        ─► controllers/           HTTP in/out only
-        ─► services/              business rules, transactions, auth logging, WebSocket push
-        ─► repositories/          the only SQL (parameterised ? placeholders)
-        ─► MySQL (config/db.js)
+request -> app.js (security headers, CORS, JSON limit, cookies, CSRF guard, rate limit)
+        -> routes/index.js        middleware chain per route
+        -> middlewares/           requireAuth (401), requireRole (403), validate (400)
+        -> controllers/           HTTP in and out only
+        -> services/              business rules, transactions, auth logging, WebSocket push
+        -> repositories/          the only place with SQL (? placeholders)
+        -> MySQL (config/db.js)
 ```
 
 | Folder | Purpose |
@@ -80,14 +80,14 @@ request ─► app.js (security headers, CORS, JSON limit, cookies, CSRF guard, 
 | GET/PATCH | /api/users/me | logged in (view / rename) |
 | POST | /api/users/me/password | logged in (logs out other devices) |
 | GET/PUT | /api/preferences | public (theme, status filter, last visit cookie) |
-| POST | /api/requests | resident (**UC-1**) |
+| POST | /api/requests | resident (UC-1) |
 | GET | /api/requests | resident (own) / admin (all, filters) |
 | GET | /api/requests/:id | owner / admin |
 | PATCH | /api/requests/:id | owner, Open only |
 | PUT | /api/requests/:id/photo | owner, Open only; JSON `{"data":"<base64 PNG/JPEG, max 2 MB>"}` |
 | GET | /api/requests/:id/photo | owner / admin |
 | POST | /api/requests/:id/cancel | owner, Open only |
-| PATCH | /api/requests/:id/status | admin (**UC-2**) |
+| PATCH | /api/requests/:id/status | admin (UC-2) |
 | PUT | /api/requests/:id/technician | admin |
 | GET | /api/requests/:id/activity | admin |
 | GET | /api/notifications | resident |
@@ -115,12 +115,12 @@ WebSocket: `ws://host:5000/ws` (`wss://` with HTTPS). Needs the login cookie; th
 
 ## Security summary
 
-- **Passwords**: bcrypt (cost 12), random salt per hash, rehash on login if the cost is raised; policy 12-72 characters (bcrypt reads 72 bytes) with a letter and a digit, plus a common-password block list and a check against the email name.
-- **Login token**: a JWT (HS256, 30 min) in the `fmu.token` cookie. It holds only a random session id and the user id. Every token must match a row in the `sessions` table, so logout, password change, account deletion or an idle/8 h timeout revoke it at once. The cookie has `HttpOnly`, `SameSite=Lax`, `Secure` (HTTPS/production), `Path=/` and an expiry; a new session id is created on every login.
-- **Preferences cookie**: `fmu.prefs` (HttpOnly, SameSite=Lax, 180 days) stores the theme, last status filter and last visit time. Nothing sensitive.
-- **Authorisation**: the role is re-read from the database on every request. Residents get 404 for other residents' requests. Server-controlled fields (role, status, residentId, unitId) are never taken from the body.
-- **Logging**: append-only `auth_events` table (protected by triggers) records signup, login success/failure (with a reason), lockout, logout, session expiry, access denied and rate limiting, with IP, user agent, route and millisecond UTC timestamp. Passwords and tokens are never logged.
-- **Brute force**: login is limited to 5 per IP per minute (429), and an account locks for 15 min after 5 failures. Unknown emails still run bcrypt against a dummy hash, so response time does not reveal which emails exist.
-- **Data at rest**: technician phone numbers are AES-256-GCM encrypted. The key is held in `.env`, never in the database. `least_privilege.sql` creates a DB account without DROP/ALTER rights.
-- **Input**: whitelist validation on body, query and params; parameterised SQL everywhere; LIKE wildcards are escaped; JSON body limited to 20 kB; Content-Type is enforced.
-- **Transport/headers**: optional HTTPS (TLS 1.2+) with HSTS; hand-written Content-Security-Policy, nosniff, frame and referrer headers; WebSocket upgrades check the cookie and the Origin; `Cache-Control: no-store` on API responses; generic 500 responses (no stack traces).
+- Passwords: bcrypt (cost 12) with a random salt. The policy is 12 to 72 characters (bcrypt reads 72 bytes) with a letter and a digit, no common passwords and not the email name.
+- Login token: a JWT (HS256, 30 min) in the `fmu.token` cookie. It holds only a random session id and the user id. Every token must match a row in the `sessions` table, so logout, password change, account deletion or an idle/8 h timeout revoke it at once. The cookie has `HttpOnly`, `SameSite=Lax`, `Secure` (HTTPS/production), `Path=/` and an expiry; a new session id is created on every login.
+- Preferences cookie: `fmu.prefs` (HttpOnly, SameSite=Lax, 180 days) stores the theme, last status filter and last visit time. Nothing sensitive.
+- Authorisation: the role is re-read from the database on every request. Residents get 404 for other residents' requests. Server-controlled fields (role, status, residentId, unitId) are never taken from the body.
+- Logging: append-only `auth_events` table (protected by triggers) records signup, login success/failure (with a reason), lockout, logout, session expiry, access denied and rate limiting, with IP, user agent, route and millisecond UTC timestamp. Passwords and tokens are never logged.
+- Brute force: login is limited to 5 per IP per minute (429), and an account locks for 15 minutes after 5 failures. Wrong password, unknown email and deleted account all give the same 401 message.
+- Data at rest: technician phone numbers are AES-256-GCM encrypted. The key is held in `.env`, never in the database. `least_privilege.sql` creates a DB account without DROP/ALTER rights.
+- Input: whitelist validation on body, query and params; parameterised SQL everywhere; LIKE wildcards are escaped; JSON body limited to 20 kB; Content-Type is enforced.
+- Transport and headers: optional HTTPS (TLS 1.2+) with HSTS; hand-written Content-Security-Policy, nosniff, frame and referrer headers; WebSocket upgrades check the cookie and the Origin; `Cache-Control: no-store` on API responses; generic 500 responses (no stack traces).

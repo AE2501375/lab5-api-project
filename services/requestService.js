@@ -24,7 +24,6 @@ async function getVisibleRequest(user, id) {
 }
 
 async function createRequest(user, input) {
-
   if (!user.unitId) {
     throw AppError.conflict('NO_UNIT_ASSIGNED',
       'Your account is not linked to a unit yet. Please contact the building manager.');
