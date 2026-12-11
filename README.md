@@ -102,6 +102,10 @@ request ─► app.js (security headers, CORS, JSON limit, cookies, CSRF guard, 
 
 WebSocket: `ws://host:5000/ws` (`wss://` with HTTPS). Needs the login cookie; the server sends `{"event":"notification:new","data":{...}}` only to the owner's sockets.
 
+## Docker (cloud-ready)
+
+`docker compose up --build` starts MySQL and the app in two containers (needs the `.env` file and the frontend folder next to the backend folder). The same image runs on any cloud container service; set the environment variables there instead of using `.env`, and set `COOKIE_SECURE=true` and `TRUST_PROXY=1` behind a load balancer.
+
 ## Backups and audits
 
 - `npm run backup` writes a dated SQL dump of the database to `backups/` (needs `mysqldump`; the folder is git-ignored). Run it daily and copy the file off the machine.
