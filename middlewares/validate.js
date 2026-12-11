@@ -1,4 +1,3 @@
-// Checks body, query and params against a schema from validation/schemas.js.
 const AppError = require('../utils/AppError');
 const { validateSchema } = require('../utils/validators');
 

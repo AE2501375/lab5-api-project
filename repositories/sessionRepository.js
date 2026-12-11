@@ -1,4 +1,3 @@
-// SQL for the `sessions` table. Times are stored in milliseconds.
 const { db } = require('../config/db');
 
 async function create({ id, userId, createdAt, expiresAt }) {
@@ -21,7 +20,6 @@ async function remove(id) {
   await db.query('DELETE FROM sessions WHERE id = ?', [id]);
 }
 
-// Logs a user out everywhere, optionally keeping one session.
 async function removeForUser(userId, keepId = '') {
   await db.query('DELETE FROM sessions WHERE user_id = ? AND id <> ?', [userId, keepId]);
 }

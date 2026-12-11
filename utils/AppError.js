@@ -1,4 +1,3 @@
-// An expected error that is safe to show the client, with an HTTP status and a code.
 class AppError extends Error {
   constructor(status, code, message, details = []) {
     super(message);

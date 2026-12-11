@@ -1,13 +1,10 @@
-// Real-time push over WebSocket. It remembers which sockets belong to which
-// user, so a message only ever reaches its owner.
 const config = require('../config/env');
 const sessionService = require('./sessionService');
 const userRepository = require('../repositories/userRepository');
 const websocket = require('../utils/websocket');
 
-const connections = new Map(); // userId -> Set of { socket, sessionId }
+const connections = new Map();
 
-// Reads one cookie from the raw Cookie header.
 function readCookie(header = '', name) {
   const pair = header.split(';').map((c) => c.trim()).find((c) => c.startsWith(`${name}=`));
   return pair ? decodeURIComponent(pair.slice(name.length + 1)) : null;
@@ -15,11 +12,10 @@ function readCookie(header = '', name) {
 
 function originAllowed(req) {
   const { origin, host } = req.headers;
-  if (!origin) return true; // not a browser
+  if (!origin) return true;
   return config.corsOrigins.includes(origin) || origin.replace(/^https?:\/\//, '') === host;
 }
 
-// Handles ws:// and wss:// connections on /ws. Only logged-in users get in.
 async function handleUpgrade(req, socket) {
   try {
     if (req.url !== '/ws' || !req.headers['sec-websocket-key']) return websocket.reject(socket, '404 Not Found');
@@ -52,7 +48,6 @@ function notifyUser(userId, event, data) {
   for (const { socket } of connections.get(userId) || []) websocket.sendText(socket, message);
 }
 
-// Closes the sockets of a session that has just logged out.
 function disconnectSession(userId, sessionId) {
   for (const entry of connections.get(userId) || []) {
     if (entry.sessionId === sessionId) entry.socket.destroy();

@@ -1,7 +1,5 @@
-// Repository for `units` and `technicians` (building data managed by the admin).
 const { db } = require('../config/db');
 
-// ---------- units ----------
 async function listUnits() {
   const [rows] = await db.query(
     'SELECT id, unit_number, floor FROM units WHERE deleted_at IS NULL ORDER BY unit_number',
@@ -26,7 +24,6 @@ async function updateUnit(id, { unitNumber, floor }) {
   await db.query('UPDATE units SET unit_number = ?, floor = ? WHERE id = ?', [unitNumber, floor, id]);
 }
 
-// Locks the unit row until the transaction ends.
 async function lockActiveUnit(conn, id) {
   const [rows] = await conn.query('SELECT id FROM units WHERE id = ? AND deleted_at IS NULL FOR UPDATE', [id]);
   return rows[0] || null;
@@ -46,7 +43,6 @@ async function softDeleteUnit(conn, id, deletedBy) {
   await conn.query('UPDATE units SET deleted_at = CURRENT_TIMESTAMP, deleted_by = ? WHERE id = ?', [deletedBy, id]);
 }
 
-// ---------- technicians ----------
 async function listTechnicians() {
   const [rows] = await db.query(
     'SELECT id, full_name, phone_encrypted, specialty, is_active FROM technicians ORDER BY full_name',

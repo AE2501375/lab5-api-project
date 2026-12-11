@@ -1,5 +1,3 @@
-// Creates and checks the JSON Web Token kept in the login cookie.
-// The token only holds a random session id and the user id, nothing sensitive.
 const jwt = require('jsonwebtoken');
 const config = require('../config/env');
 
@@ -10,7 +8,6 @@ function signToken(sessionId, userId) {
   });
 }
 
-// Returns the token contents, or null if it is forged, changed or expired.
 function readToken(token) {
   if (!token) return null;
   try {

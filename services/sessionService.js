@@ -1,6 +1,3 @@
-// Login sessions. The cookie holds a signed JWT, and every JWT must also match
-// a row in the `sessions` table. Deleting the row makes the token useless at
-// once, which a plain JWT cannot do.
 const crypto = require('crypto');
 const config = require('../config/env');
 const sessionRepository = require('../repositories/sessionRepository');
@@ -9,7 +6,6 @@ const { signToken, readToken } = require('../utils/token');
 const idleMs = () => config.session.idleMinutes * 60 * 1000;
 const absoluteMs = () => config.session.absoluteHours * 60 * 60 * 1000;
 
-// Starts a new session and returns the token to put in the cookie.
 async function start(userId) {
   const now = Date.now();
   const id = crypto.randomBytes(32).toString('hex');
@@ -18,7 +14,6 @@ async function start(userId) {
   return signToken(id, userId);
 }
 
-// Checks a token. Returns { session } when valid, otherwise { error }.
 async function check(token) {
   const data = readToken(token);
   if (!data) return { error: 'invalid' };
@@ -38,7 +33,6 @@ async function check(token) {
   return { session: { id: row.id, userId: row.user_id } };
 }
 
-// Pushes the idle timeout forward and returns a fresh token.
 async function renew(session) {
   await sessionRepository.extend(session.id, Date.now() + idleMs());
   return signToken(session.id, session.userId);

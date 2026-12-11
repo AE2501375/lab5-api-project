@@ -1,4 +1,3 @@
-// Convert database rows (snake_case) into the camelCase JSON contract.
 const { decrypt } = require('./crypto');
 
 const iso = (d) => (d ? new Date(d).toISOString() : null);

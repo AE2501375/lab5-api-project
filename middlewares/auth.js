@@ -1,7 +1,3 @@
-// Authentication and authorisation:
-//   requireAuth          -> 401 unless the cookie holds a valid session
-//   requireRole('admin') -> 403 unless the user has one of the listed roles
-// The role is read from the database on every request, never from the client.
 const config = require('../config/env');
 const AppError = require('../utils/AppError');
 const userRepository = require('../repositories/userRepository');

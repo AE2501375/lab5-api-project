@@ -1,4 +1,3 @@
-// HTTP layer for /api/notifications (resident's own notifications only).
 const AppError = require('../utils/AppError');
 const requestRepository = require('../repositories/requestRepository');
 const { toNotification, pageInfo } = require('../utils/mappers');

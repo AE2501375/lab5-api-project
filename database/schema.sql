@@ -1,10 +1,3 @@
--- =====================================================================
--- FixMyUnit database schema (MySQL 8.0.29 or later, InnoDB, utf8mb4)
--- Milestone 4: Milestone 3 schema + auth_events (security log) +
--- sessions (login sessions) + encrypted technician phone.
--- Run with:  npm run db:setup   (or paste into MySQL Workbench)
--- =====================================================================
-
 CREATE TABLE IF NOT EXISTS units (
   id                 INT UNSIGNED NOT NULL AUTO_INCREMENT,
   unit_number        VARCHAR(20)  NOT NULL,
@@ -13,13 +6,12 @@ CREATE TABLE IF NOT EXISTS units (
   updated_at         TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   deleted_at         TIMESTAMP    NULL DEFAULT NULL,
   deleted_by         INT UNSIGNED NULL,
-  -- unit_number is unique only among units that are not soft-deleted
+
   active_unit_number VARCHAR(20) GENERATED ALWAYS AS (IF(deleted_at IS NULL, unit_number, NULL)) STORED,
   PRIMARY KEY (id),
   UNIQUE KEY uq_units_active_number (active_unit_number)
 ) ENGINE=InnoDB;
 
--- users: residents and the admin. Only a bcrypt hash of the password is stored.
 CREATE TABLE IF NOT EXISTS users (
   id            INT UNSIGNED NOT NULL AUTO_INCREMENT,
   role          ENUM('resident','admin') NOT NULL DEFAULT 'resident',
@@ -41,7 +33,6 @@ CREATE TABLE IF NOT EXISTS users (
   CONSTRAINT chk_users_admin_unit CHECK (role = 'resident' OR unit_id IS NULL)
 ) ENGINE=InnoDB;
 
--- Added after users exists (units.deleted_by -> users.id)
 SET @fk_exists = (SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS
                   WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = 'fk_units_deleted_by');
 SET @sql = IF(@fk_exists = 0,
@@ -51,7 +42,6 @@ PREPARE stmt FROM @sql;
 EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
 
--- technicians: no login. Phone number is personal data, stored AES-256-GCM encrypted.
 CREATE TABLE IF NOT EXISTS technicians (
   id              INT UNSIGNED NOT NULL AUTO_INCREMENT,
   full_name       VARCHAR(100) NOT NULL,
@@ -120,8 +110,6 @@ CREATE TABLE IF NOT EXISTS notifications (
   CONSTRAINT fk_notifications_request FOREIGN KEY (request_id) REFERENCES requests (id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
--- auth_events: security log of authentication and authorisation events.
--- user_id is NULL when the email did not match an account.
 CREATE TABLE IF NOT EXISTS auth_events (
   id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   event_type      ENUM('signup','login_success','login_failure','login_locked','logout',
@@ -142,8 +130,6 @@ CREATE TABLE IF NOT EXISTS auth_events (
   CONSTRAINT fk_auth_events_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
--- sessions: one row per login. The cookie token must match a row here,
--- so deleting the row logs that browser out. Times are in milliseconds.
 CREATE TABLE IF NOT EXISTS sessions (
   id         CHAR(64)        NOT NULL,
   user_id    INT UNSIGNED    NOT NULL,
@@ -155,7 +141,6 @@ CREATE TABLE IF NOT EXISTS sessions (
   CONSTRAINT fk_sessions_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
--- Append-only enforcement: the activity log and the security log can only be inserted into.
 CREATE TRIGGER IF NOT EXISTS trg_activity_no_update BEFORE UPDATE ON request_activity
 FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'request_activity is append-only';
 

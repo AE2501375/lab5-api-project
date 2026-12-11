@@ -1,4 +1,3 @@
-// Central configuration.
 const fs = require('fs');
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true });
@@ -31,7 +30,6 @@ if (jwtSecret.length < 32) {
   throw new Error('JWT_SECRET must be at least 32 characters (run: npm run keys).');
 }
 
-// The website folder to serve, if it exists next to this project.
 const frontendPath = path.resolve(__dirname, '..', env.FRONTEND_DIR || '../fixmyunit-frontend');
 const frontendDir = fs.existsSync(path.join(frontendPath, 'index.html')) ? frontendPath : null;
 
@@ -52,8 +50,6 @@ const config = {
     certPath: env.TLS_CERT_PATH,
   },
 
-  // Number of reverse proxies in front of the app (0 locally). Needed so req.ip
-  // is the real client IP for logging and rate limiting, and cannot be spoofed.
   trustProxy: int('TRUST_PROXY', 0),
 
   corsOrigins: (env.CORS_ORIGINS || 'http://localhost:5500,http://127.0.0.1:5500')
@@ -68,8 +64,7 @@ const config = {
     password: env.DB_PASSWORD || '',
     database: env.DB_NAME || 'fixmyunit',
     ssl: bool('DB_SSL', false),
-    // MySQL 8 password login without TLS needs this. Only allowed when the
-    // database is on this machine; a remote database must use DB_SSL=true.
+
     allowPublicKeyRetrieval: ['localhost', '127.0.0.1'].includes(env.DB_HOST || 'localhost'),
   },
 
@@ -78,8 +73,7 @@ const config = {
   session: {
     secret: jwtSecret,
     cookieName: 'fmu.token',
-    // Secure flag: always on when the app serves HTTPS itself or runs in production;
-    // COOKIE_SECURE=true turns it on when HTTPS is terminated by a proxy / load balancer.
+
     cookieSecure: tlsEnabled || nodeEnv === 'production' || bool('COOKIE_SECURE', false),
     idleMinutes: int('SESSION_IDLE_MINUTES', 30),
     absoluteHours: int('SESSION_ABSOLUTE_HOURS', 8),

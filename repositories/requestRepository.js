@@ -1,4 +1,3 @@
-// Repository for `requests`, `request_activity` and `notifications`.
 const { db } = require('../config/db');
 
 const REQUEST_SELECT = `
@@ -12,7 +11,6 @@ const REQUEST_SELECT = `
     JOIN users res ON res.id = r.resident_id
     LEFT JOIN technicians t ON t.id = r.technician_id`;
 
-// ---------- requests ----------
 async function insertRequest(conn, { unitId, residentId, category, description, priority }) {
   const [result] = await conn.query(
     `INSERT INTO requests (unit_id, resident_id, category, description, priority)
@@ -73,7 +71,6 @@ async function setTechnician(conn, id, technicianId) {
   await conn.query('UPDATE requests SET technician_id = ? WHERE id = ?', [technicianId, id]);
 }
 
-// ---------- request_activity (append-only) ----------
 async function insertActivity(conn, { requestId, actorId, action, oldValue = null, newValue = null, note = null }) {
   await conn.query(
     `INSERT INTO request_activity (request_id, actor_id, action, old_value, new_value, note)
@@ -93,7 +90,6 @@ async function listActivity(requestId) {
   return rows;
 }
 
-// ---------- notifications ----------
 async function insertNotification(conn, { userId, requestId, statusAfter, message, note }) {
   const [result] = await conn.query(
     `INSERT INTO notifications (user_id, request_id, status_after, message, note)

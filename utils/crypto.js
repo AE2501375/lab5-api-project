@@ -1,4 +1,3 @@
-// Field-level encryption for personal data at rest (AES-256-GCM).
 const crypto = require('crypto');
 const config = require('../config/env');
 

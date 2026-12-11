@@ -1,4 +1,3 @@
-// Repository for the append-only `auth_events` security log.
 const { db } = require('../config/db');
 
 async function insert(e) {
@@ -10,7 +9,6 @@ async function insert(e) {
   );
 }
 
-// Failed logins for this email in the last few minutes (used for the account lockout).
 async function countRecentFailures(email, minutes) {
   const [[row]] = await db.query(
     `SELECT COUNT(*) AS failures FROM auth_events

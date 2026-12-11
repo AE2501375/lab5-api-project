@@ -1,4 +1,3 @@
-// MySQL connection pool (mysql2).
 const mysql = require('mysql2');
 const config = require('./env');
 

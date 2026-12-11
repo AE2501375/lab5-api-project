@@ -1,4 +1,3 @@
-// HTTP layer for /api/requests (use cases 1 and 2 and their supporting endpoints).
 const requestService = require('../services/requestService');
 
 async function create(req, res) {

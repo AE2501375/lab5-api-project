@@ -1,4 +1,3 @@
-// Security event logger.
 const authEventRepository = require('../repositories/authEventRepository');
 
 const EVENT_TYPES = new Set([

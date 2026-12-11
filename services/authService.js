@@ -1,4 +1,3 @@
-// Authentication business logic: sign-up, login (with lockout) and logout.
 const config = require('../config/env');
 const AppError = require('../utils/AppError');
 const userRepository = require('../repositories/userRepository');
@@ -10,7 +9,6 @@ const { logAuthEvent } = require('./authLogger');
 const sessionService = require('./sessionService');
 const notifier = require('./notifier');
 
-// One message for every kind of failure, so nobody can find out which emails are registered.
 const INVALID_CREDENTIALS = new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
 
 async function signup(req, { fullName, email, password }) {
@@ -32,9 +30,8 @@ async function signup(req, { fullName, email, password }) {
   return toUserProfile(await userRepository.findActiveById(id));
 }
 
-// Checks the password, then starts a new session. Returns the profile and the token.
 async function login(req, { email, password }) {
-  // Too many recent failures: refuse, even if the password is right.
+
   const failures = await authEventRepository.countRecentFailures(email, config.security.lockoutMinutes);
   if (failures >= config.security.lockoutFailures) {
     await logAuthEvent(req, { eventType: 'login_locked', email, reason: `${failures}_recent_failures` });
@@ -49,20 +46,18 @@ async function login(req, { email, password }) {
     throw INVALID_CREDENTIALS;
   }
 
-  const token = await sessionService.start(user.id); // new session id on every login
+  const token = await sessionService.start(user.id);
   await userRepository.touchLastLogin(user.id);
   await logAuthEvent(req, { eventType: 'login_success', userId: user.id, email });
   return { token, profile: toUserProfile(await userRepository.findActiveById(user.id)) };
 }
 
-// Deletes the session on the server, so the old token stops working.
 async function logout(req) {
   await logAuthEvent(req, { eventType: 'logout', userId: req.user.id, email: req.user.email });
   await sessionService.end(req.sessionId);
   notifier.disconnectSession(req.user.id, req.sessionId);
 }
 
-// Changing the password logs out every other device.
 async function changePassword(req, { currentPassword, newPassword }) {
   const user = await userRepository.findByEmailForLogin(req.user.email);
   if (!(await verifyPassword(user.password_hash, currentPassword))) {

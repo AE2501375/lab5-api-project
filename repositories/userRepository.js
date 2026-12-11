@@ -1,4 +1,3 @@
-// Repository layer: the only code that talks SQL for the `users` table.
 const { db } = require('../config/db');
 
 const PROFILE_COLUMNS = `

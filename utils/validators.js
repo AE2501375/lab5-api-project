@@ -1,8 +1,6 @@
-// Input validation: every field is checked against a whitelist schema, unknown fields are ignored.
-
 const EMAIL_RE = /^[^\s@<>()[\],;:"]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
 const NAME_RE = /^[\p{L}][\p{L}\p{M} .'-]*$/u;
-// Control characters (except tab/newline) are never valid in free text.
+
 const CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
 
 const COMMON_PASSWORDS = new Set([
@@ -13,7 +11,7 @@ const COMMON_PASSWORDS = new Set([
 function validatePasswordStrength(password, email = '') {
   if (typeof password !== 'string' || password.length === 0) return 'Password is required.';
   if (password.length < 12) return 'Password must be at least 12 characters.';
-  // bcrypt only reads the first 72 bytes, so longer passwords are refused.
+
   if (Buffer.byteLength(password) > 72) return 'Password must be at most 72 characters.';
   if (!/\p{L}/u.test(password) || !/\d/.test(password)) return 'Password must contain at least one letter and one number.';
   if (COMMON_PASSWORDS.has(password.toLowerCase())) return 'This password is too common.';
@@ -61,7 +59,7 @@ function validateSchema(schema, input) {
         break;
       }
       case 'password': {
-        // Passwords are never trimmed or lower-cased.
+
         if (typeof v !== 'string') { errors.push({ field, message: 'Must be text.' }); continue; }
         if (v.length > 128) { errors.push({ field, message: 'Must be at most 128 characters.' }); continue; }
         value[field] = v;

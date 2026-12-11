@@ -1,4 +1,3 @@
-// Admin-only building management (units, residents, technicians) and the security log.
 const AppError = require('../utils/AppError');
 const userRepository = require('../repositories/userRepository');
 const buildingRepository = require('../repositories/buildingRepository');
@@ -7,7 +6,6 @@ const buildingService = require('../services/buildingService');
 const { encrypt } = require('../utils/crypto');
 const { toUnit, toResident, toTechnician, toAuthEvent, pageInfo } = require('../utils/mappers');
 
-// ----- units -----
 async function listUnits(req, res) {
   res.json({ items: (await buildingRepository.listUnits()).map(toUnit) });
 }
@@ -22,7 +20,6 @@ async function createUnit(req, res) {
   }
 }
 
-// PATCH /api/units/:id  (only the fields sent are changed)
 async function updateUnit(req, res) {
   const { id } = req.valid.params;
   const current = await buildingRepository.findActiveUnit(id);
@@ -42,7 +39,6 @@ async function deleteUnit(req, res) {
   res.status(204).end();
 }
 
-// ----- residents -----
 async function listResidents(req, res) {
   const page = req.valid.query.page || 1;
   const pageSize = req.valid.query.pageSize || 20;
@@ -60,7 +56,6 @@ async function assignUnit(req, res) {
   res.json(toResident(await userRepository.findActiveResidentById(id)));
 }
 
-// PATCH /api/residents/:id  { "fullName": "..." }
 async function updateResident(req, res) {
   const { id } = req.valid.params;
   if (!(await userRepository.findActiveResidentById(id))) throw AppError.notFound('Resident');
@@ -73,7 +68,6 @@ async function deleteResident(req, res) {
   res.status(204).end();
 }
 
-// ----- technicians (phone stored encrypted, returned decrypted to the admin only) -----
 async function listTechnicians(req, res) {
   res.json({ items: (await buildingRepository.listTechnicians()).map(toTechnician) });
 }
@@ -84,7 +78,6 @@ async function createTechnician(req, res) {
   res.status(201).json(toTechnician(await buildingRepository.findTechnician(id)));
 }
 
-// PATCH /api/technicians/:id  (also used to deactivate a technician)
 async function updateTechnician(req, res) {
   const { id } = req.valid.params;
   const current = await buildingRepository.findTechnician(id);
@@ -101,7 +94,6 @@ async function updateTechnician(req, res) {
   res.json(toTechnician(await buildingRepository.findTechnician(id)));
 }
 
-// ----- security log -----
 async function listAuthEvents(req, res) {
   const page = req.valid.query.page || 1;
   const pageSize = req.valid.query.pageSize || 50;

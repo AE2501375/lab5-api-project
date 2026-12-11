@@ -1,4 +1,3 @@
-// Maintenance request business logic.
 const { withTransaction } = require('../config/db');
 const AppError = require('../utils/AppError');
 const requestRepository = require('../repositories/requestRepository');
@@ -23,11 +22,8 @@ async function getVisibleRequest(user, id) {
   return row;
 }
 
-// ---------------------------------------------------------------------------
-// USE CASE 1: Create maintenance request
-// ---------------------------------------------------------------------------
 async function createRequest(user, input) {
-  // Extension: resident has no unit yet -> cannot report a problem.
+
   if (!user.unitId) {
     throw AppError.conflict('NO_UNIT_ASSIGNED',
       'Your account is not linked to a unit yet. Please contact the building manager.');
@@ -57,7 +53,7 @@ async function listRequests(user, query) {
   const pageSize = query.pageSize || 20;
   const filters = { status: query.status, category: query.category, priority: query.priority };
   if (user.role === 'resident') {
-    filters.residentId = user.id; // residents only ever see their own requests
+    filters.residentId = user.id;
   } else {
     filters.unitId = query.unitId;
     filters.technicianId = query.technicianId;
@@ -110,12 +106,9 @@ async function cancelRequest(user, id) {
   return toRequest(await requestRepository.findById(id));
 }
 
-// ---------------------------------------------------------------------------
-// USE CASE 2: Update request status (admin)
-// ---------------------------------------------------------------------------
 async function updateStatus(admin, id, { status, note }) {
   const result = await withTransaction(async (conn) => {
-    const current = await requestRepository.findByIdForUpdate(conn, id); // row lock
+    const current = await requestRepository.findByIdForUpdate(conn, id);
     if (!current) throw AppError.notFound('Request');
 
     const allowed = ADMIN_TRANSITIONS[current.status] || [];
@@ -161,7 +154,7 @@ async function assignTechnician(admin, id, technicianId) {
     }
     if (current.technician_id === technicianId) return;
     await requestRepository.setTechnician(conn, id, technicianId);
-    // old/new values are technician ids ("technician:3"), null = unassigned
+
     await requestRepository.insertActivity(conn, {
       requestId: id,
       actorId: admin.id,

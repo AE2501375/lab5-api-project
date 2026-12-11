@@ -1,4 +1,3 @@
-// End-to-end API tests (node:test). Needs a MySQL server configured in .env.
 process.env.NODE_ENV = 'test';
 process.env.LOGIN_MAX_PER_MINUTE = '30';
 
@@ -56,7 +55,6 @@ after(async () => {
   await db.end();
 });
 
-// ---------------------------------------------------------------- auth
 test('health check', async () => {
   const res = await call('GET', '/api/health');
   assert.equal(res.status, 200);
@@ -163,7 +161,6 @@ test('CSRF guard: foreign Origin -> 403, non-JSON body -> 415', async () => {
   assert.equal(form.status, 415);
 });
 
-// ---------------------------------------------------------------- UC-1
 test('UC-1 extension: resident without a unit cannot create a request (409)', async () => {
   const res = await call('POST', '/api/requests', {
     cookie: state.sara, body: { category: 'plumbing', description: 'Kitchen sink is leaking.' },
@@ -199,7 +196,7 @@ test('UC-1 main flow: resident creates a request; server sets resident, unit and
     cookie: state.sara,
     body: {
       category: 'plumbing', description: 'Kitchen sink is leaking under the cabinet.', priority: 'high',
-      status: 'done', residentId: state.omarId, unitId: 999, // must be ignored
+      status: 'done', residentId: state.omarId, unitId: 999,
     },
   });
   assert.equal(res.status, 201, JSON.stringify(res.body));
@@ -228,7 +225,6 @@ test('UC-1: admin cannot create a request; other residents cannot see it (404)',
   assert.equal(omarCancel.status, 404);
 });
 
-// ---------------------------------------------------------------- UC-2
 test('UC-2: resident cannot change status (403)', async () => {
   const res = await call('PATCH', `/api/requests/${state.requestId}/status`, {
     cookie: state.sara, body: { status: 'in_progress' },
@@ -295,7 +291,6 @@ test('WebSocket: only the owner receives a notification; unauthenticated or fore
   omarSocket.close();
   state.extraRequestId = created.body.id;
 
-  // Opening the handshake by hand with a foreign Origin header
   const key = crypto.randomBytes(16).toString('base64');
   const res = await fetch(base + '/ws', {
     headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Key': key, 'Sec-WebSocket-Version': '13', Origin: 'https://evil.example', Cookie: state.sara },
@@ -337,7 +332,6 @@ test('resident edits and cancels an Open request', async () => {
   assert.ok(cancel.body.closedAt);
 });
 
-// ---------------------------------------------------------------- storage & logging
 test('technician phone is encrypted at rest and decrypted for the admin', async () => {
   const res = await call('POST', '/api/technicians', {
     cookie: state.admin, body: { fullName: 'Hany Samir', phone: '+20 109 000 1122', specialty: 'appliances' },
@@ -413,7 +407,6 @@ test('idle timeout: an expired session is rejected and logged', async () => {
   assert.equal(res.body.error.code, 'SESSION_EXPIRED');
 });
 
-// ---------------------------------------------------------------- profile, preferences
 test('profile: edit own name, change password logs out other devices', async () => {
   const phone = await login(SARA);
   const laptop = await login(SARA);
@@ -453,7 +446,6 @@ test('preferences cookie: HttpOnly, SameSite, expiry, validated, no sensitive da
   assert.equal(tampered.body.theme, 'light');
 });
 
-// ---------------------------------------------------------------- admin: units, residents, technicians
 test('admin edits and deletes units with the safety rules', async () => {
   const created = await call('POST', '/api/units', { cookie: state.admin, body: { unitNumber: 'Z-900', floor: 9 } });
   assert.equal(created.status, 201);

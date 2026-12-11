@@ -1,5 +1,3 @@
-// Entry point: starts HTTP, or HTTPS when TLS_KEY_PATH and TLS_CERT_PATH are
-// set, and accepts WebSocket connections (ws:// or wss://) on /ws.
 const fs = require('fs');
 const http = require('http');
 const https = require('https');
@@ -21,7 +19,7 @@ function createServer() {
 }
 
 async function start() {
-  await db.query('SELECT 1'); // stop early if the database is unreachable
+  await db.query('SELECT 1');
   createServer().listen(config.port, config.host, () => {
     const scheme = config.tls.enabled ? 'https' : 'http';
     console.log(`FixMyUnit listening on ${scheme}://${config.host}:${config.port}`);

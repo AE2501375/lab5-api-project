@@ -1,4 +1,3 @@
-// Creates the database and tables, then seeds the admin account and demo data.
 const fs = require('fs');
 const path = require('path');
 const mysql = require('mysql2/promise');
