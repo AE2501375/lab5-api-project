@@ -106,7 +106,7 @@ WebSocket: `ws://host:5000/ws` (`wss://` with HTTPS). Needs the login cookie; th
 
 ## Docker (cloud-ready)
 
-`docker compose up --build` starts MySQL and the app in two containers (needs the `.env` file and the frontend folder next to the backend folder). The same image runs on any cloud container service; set the environment variables there instead of using `.env`, and set `COOKIE_SECURE=true` and `TRUST_PROXY=1` behind a load balancer.
+`docker compose up --build` starts MySQL and the app in two containers (needs the `.env` file and the frontend folder next to the backend folder). The same image runs on any cloud container service; set the environment variables there instead of using `.env`, and set `COOKIE_SECURE=true` and `TRUST_PROXY=1` behind a load balancer. The container runs in production mode, so the login cookie is always Secure: use it behind HTTPS. For local work on http://localhost use `npm start` instead. Open the website from the backend address (port 5000), because photos need the cookie and are not shown when the pages are served from another port.
 
 ## Backups and audits
 
